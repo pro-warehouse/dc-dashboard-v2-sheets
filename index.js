@@ -1017,9 +1017,189 @@ app.get('/api/last-204-time', (req, res) => {
   res.json({ time: defaultSettings.last204Time || 'ยังไม่ได้อัปเดต' });
 });
 
+// ==========================================
+// 🚚 ระบบซิงค์สถานะรถอัตโนมัติจากชีต TMS Status
+// ==========================================
+const TMS_SPREADSHEET_ID = '1jOnJnnwlWZ491FEAFXAMgc7BftssHZcZp8x17LOQj6k';
+const TMS_SHEET_NAME = 'TMS Status';
+
+// แปลงวันที่ (เช่น 25-11-2026) + เวลา (เช่น 1:31) เป็นรูปแบบมาตรฐานของระบบ
+function parseTmsDateTime(dateStr, timeStr) {
+  if (!dateStr) return '';
+  const dClean = String(dateStr).trim();
+  let yyyy, mm, dd;
+
+  const parts = dClean.split(/[-/]/);
+  if (parts.length === 3) {
+    if (parts[0].length === 4) {
+      [yyyy, mm, dd] = parts;
+    } else {
+      [dd, mm, yyyy] = parts;
+    }
+    let yNum = parseInt(yyyy, 10);
+    if (yNum < 100) yNum += 2000;
+    if (yNum > 2500) yNum -= 543;
+
+    let hh = '00', min = '00', ss = '00';
+    if (timeStr) {
+      const tParts = String(timeStr).trim().split(':');
+      hh = String(parseInt(tParts[0], 10) || 0).padStart(2, '0');
+      min = String(parseInt(tParts[1], 10) || 0).padStart(2, '0');
+      ss = String(parseInt(tParts[2], 10) || 0).padStart(2, '0');
+    }
+    return `${yNum}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}T${hh}:${min}:${ss}`;
+  }
+  return '';
+}
+
+// ดึงเลข Wave (5–10 หลัก) ออกจากข้อความที่มีตัวหนังสือ/วันที่ปน เช่น "Wave 68174 เปิดใหม่ วันที่ 04/12/26..."
+function extractWaveIdsFromTmsText(text) {
+  if (!text) return [];
+  const matches = String(text).match(/(?<!\d)\d{5,10}(?!\d)/g) || [];
+  return [...new Set(matches.map(m => standardizeWaveId(m)))];
+}
+
+async function syncTmsStatusFromSheet() {
+  if (!isSheetsDbConfigured) return { updatedCount: 0 };
+  await sheetLock.acquire();
+  try {
+    // 1. อ่านข้อมูลจากชีต TMS Status (เริ่มแถว 4 ตามโครงสร้างตาราง)
+    const tmsRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: TMS_SPREADSHEET_ID,
+      range: `'${TMS_SHEET_NAME}'!A4:L`,
+    });
+    const tmsRows = tmsRes.data.values || [];
+    if (tmsRows.length === 0) return { updatedCount: 0 };
+
+    const DONE_BOTH_STATUSES = ['ส่งสำเร็จ', 'ขึ้นสินค้าแล้ว', 'กำลังจัดส่ง', 'กำลังลงสินค้า'];
+    const waveStatusMap = {}; // { '0000068174': { level: 1|2, ata: '...', atd: '...' } }
+
+    tmsRows.forEach(row => {
+      const waveCol = row[0] || '';      // ช่อง A: Wave No.
+      const branchCode = String(row[5] || '').trim().toUpperCase(); // ช่อง F: รหัสสาขา (PTDC)
+      const statusText = String(row[7] || '').trim(); // ช่อง H: สถานะแต่ละสถานที่
+      const ataDate = row[8] || '';      // ช่อง I: วันที่ ATA
+      const ataTime = row[9] || '';      // ช่อง J: เวลา ATA
+      const atdDate = row[10] || '';     // ช่อง K: วันที่ ATD
+      const atdTime = row[11] || '';     // ช่อง L: เวลา ATD
+
+      if (!waveCol || !statusText) return;
+
+      // เช็กเงื่อนไขสถานะ: level 2 = เสร็จทั้งรับรถเข้า+โหลด, level 1 = เสร็จแค่รับรถเข้า
+      let level = 0;
+      if (DONE_BOTH_STATUSES.some(s => statusText.includes(s))) {
+        level = 2;
+      } else if (statusText.includes('ถึงจุดที่ 1') || statusText.includes('PTDC')) {
+        level = 1;
+      }
+      if (level === 0) return;
+
+      const waveIds = extractWaveIdsFromTmsText(waveCol);
+      const isPtdcRow = branchCode === 'PTDC';
+      const parsedAta = isPtdcRow ? parseTmsDateTime(ataDate, ataTime) : '';
+      const parsedAtd = isPtdcRow ? parseTmsDateTime(atdDate, atdTime) : '';
+
+      waveIds.forEach(wId => {
+        if (!waveStatusMap[wId]) {
+          waveStatusMap[wId] = { level, ata: parsedAta, atd: parsedAtd };
+        } else {
+          if (level > waveStatusMap[wId].level) waveStatusMap[wId].level = level;
+          if (parsedAta && !waveStatusMap[wId].ata) waveStatusMap[wId].ata = parsedAta;
+          if (parsedAtd && !waveStatusMap[wId].atd) waveStatusMap[wId].atd = parsedAtd;
+        }
+      });
+    });
+
+    if (Object.keys(waveStatusMap).length === 0) return { updatedCount: 0 };
+
+    // 2. อ่านข้อมูลปัจจุบันใน Wave_Monitoring เพื่อเทียบและอัปเดตเฉพาะคิวที่ยังไม่เสร็จ
+    const dbRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: DB_SPREADSHEET_ID,
+      range: 'Wave_Monitoring!A:AT',
+    });
+    const dbRows = dbRes.data.values || [];
+    if (dbRows.length <= 1) return { updatedCount: 0 };
+
+    const headers = dbRows[0];
+    const getColLetter = (colIndex) => {
+      let temp, letter = '';
+      while (colIndex >= 0) {
+        temp = colIndex % 26;
+        letter = String.fromCharCode(temp + 65) + letter;
+        colIndex = (colIndex - temp) / 26 - 1;
+      }
+      return letter;
+    };
+
+    const waveIdx = headers.indexOf('Wave_Number');
+    const stTruckIdx = headers.indexOf('Status_Truck');
+    const uTruckIdx = headers.indexOf('User_Truck');
+    const tTruckIdx = headers.indexOf('Hist_Truck_Time');
+    const stLoadIdx = headers.indexOf('Status_Load');
+    const uLoadIdx = headers.indexOf('User_Load');
+    const tLoadIdx = headers.indexOf('Hist_Load_Time');
+
+    const nowThaiIso = new Date().toLocaleString('en-CA', { hour12: false, timeZone: 'Asia/Bangkok' }).replace(', ', 'T');
+    const updateData = [];
+    const updatedWavesSet = new Set();
+
+    dbRows.forEach((row, idx) => {
+      if (idx === 0 || !row[waveIdx]) return;
+      const wId = standardizeWaveId(row[waveIdx]);
+      const tmsInfo = waveStatusMap[wId];
+      if (!tmsInfo) return;
+
+      const rowIndex = idx + 1;
+      const curTruckStatus = String(row[stTruckIdx] || '').trim().toLowerCase();
+      const curLoadStatus = String(row[stLoadIdx] || '').trim().toLowerCase();
+
+      // อัปเดต 3. รับรถเข้า (เฉพาะเมื่อยังไม่เป็น done — ไม่ทับของเดิมที่น้องกดไว้)
+      if (tmsInfo.level >= 1 && curTruckStatus !== 'done') {
+        if (stTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stTruckIdx)}${rowIndex}`, values: [['done']] });
+        if (uTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uTruckIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
+        if (tTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tTruckIdx)}${rowIndex}`, values: [[tmsInfo.ata || nowThaiIso]] });
+        updatedWavesSet.add(wId);
+      }
+
+      // อัปเดต 4. จัดการโหลด (เฉพาะเมื่อ level = 2 และยังไม่เป็น done)
+      if (tmsInfo.level >= 2 && curLoadStatus !== 'done') {
+        if (stLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stLoadIdx)}${rowIndex}`, values: [['done']] });
+        if (uLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uLoadIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
+        if (tLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tLoadIdx)}${rowIndex}`, values: [[tmsInfo.atd || nowThaiIso]] });
+        updatedWavesSet.add(wId);
+      }
+    });
+
+    if (updateData.length > 0) {
+      await sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: DB_SPREADSHEET_ID,
+        requestBody: { valueInputOption: 'USER_ENTERED', data: updateData },
+      });
+      waveDataCache = null; // เคลียร์แคชให้หน้าเว็บทุกเครื่องเห็นทันที
+      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะอัตโนมัติ ${updatedWavesSet.size} Waves`);
+    }
+
+    return { updatedCount: updatedWavesSet.size };
+  } catch (err) {
+    console.error('❌ ซิงค์ TMS ขัดข้อง:', err.message);
+    throw err;
+  } finally {
+    sheetLock.release();
+  }
+}
+
 app.post('/api/sync-tms-sheet', async (req, res) => {
-  res.json({ success: true, message: 'ซิงค์ข้อมูลสำเร็จ', updatedCount: 0 });
+  try {
+    const result = await syncTmsStatusFromSheet();
+    res.json({ success: true, message: `ซิงค์ TMS สำเร็จ อัปเดต ${result.updatedCount} Wave`, updatedCount: result.updatedCount });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'ซิงค์ TMS ไม่สำเร็จ: ' + err.message });
+  }
 });
+
+// 🟢 ซิงค์สถานะจาก TMS อัตโนมัติทุกๆ 5 นาที (และรันครั้งแรกหลังเปิดเซิร์ฟเวอร์ 15 วินาที)
+setTimeout(() => syncTmsStatusFromSheet().catch(() => {}), 15000);
+setInterval(() => syncTmsStatusFromSheet().catch(() => {}), 5 * 60 * 1000);
 
 app.get(/.*/, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
