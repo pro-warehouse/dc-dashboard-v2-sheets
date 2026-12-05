@@ -2363,8 +2363,8 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
                 if (now - this.lastMetaFetchAt > 60000) { this.checkAppVersion(); this.fetchLast204Time(); this.lastMetaFetchAt = now; }
               }
             }, 15000);
-            this.fetchDockStatus();
-            setInterval(() => this.fetchDockStatus(), 15000);
+            // this.fetchDockStatus();
+            // setInterval(() => this.fetchDockStatus(), 15000);
             // setInterval(() => this.refreshScannerStatuses(true), 10000);
           }
         },
