@@ -892,10 +892,9 @@ const WAVES_HEADERS = [
   'Status_Check', 'User_Check', 'QC_Complete_Timestamp',
   'Status_Truck', 'User_Truck', 'Hist_Truck_Time',
   'Status_Load', 'User_Load', 'Hist_Load_Time', 'Time_Load_Start', 'Dock_Door', 'License_Plate',
-  'Created_At', 'Imported_At', 'Is_Urgent'
-  'Created_At', 'Imported_At', 'Is_Urgent',
-  'WMS_204_Status', 'WMS_204_Allocated_Qty', 'WMS_204_Total_Qty', 'WMS_204_Display_Qty'
-];
+      'Created_At', 'Imported_At', 'Is_Urgent',
+      'WMS_204_Status', 'WMS_204_Allocated_Qty', 'WMS_204_Total_Qty', 'WMS_204_Display_Qty'
+    ];
 
 function getWaveNumberNoZero(id) {
   return standardizeWaveId(id);
