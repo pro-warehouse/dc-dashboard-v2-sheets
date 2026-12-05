@@ -1033,7 +1033,7 @@
                   </thead>
                   <tbody class="text-[11px] text-slate-700 font-medium">
                     <template x-for="(group, index) in computedFilteredGroupedTransporterWaves.slice(0, transporterLimit)" :key="group.displayId">
-                      <tr class="border-b border-slate-200 transition-colors hover:bg-blue-50/70" :class="(getDockAlert(group) && getDockAlert(group).level === 'red') ? '!bg-rose-100' : ((getDockAlert(group) && getDockAlert(group).level === 'amber') ? '!bg-amber-100' : ((isTruckAlert(group) && group.steps.truck.status === 'pending') ? '!bg-rose-50' : (index % 2 === 0 ? 'bg-white' : 'bg-slate-50')))">
+                      <tr class="border-b border-slate-200 transition-colors hover:bg-blue-50/70" :class="(getDockAlert(group) && getDockAlert(group).level === 'red') ? 'bg-rose-50/40 border-l-4 border-l-rose-500' : ((getDockAlert(group) && getDockAlert(group).level === 'amber') ? 'bg-amber-50/30 border-l-4 border-l-amber-400' : ((isTruckAlert(group) && group.steps.truck.status === 'pending') ? 'bg-rose-50/20 border-l-4 border-l-rose-300' : (index % 2 === 0 ? 'bg-white' : 'bg-slate-50')))">
                         <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-500" x-text="group.waves[0].pickDateDisplay"></td>
                         <td class="p-2 border-r border-slate-200 text-center font-bold bg-slate-50/50">
                           <div class="text-blue-700 text-xs" x-text="group.waves[0].targetTimeStr.split('|')[1] ? group.waves[0].targetTimeStr.split('|')[1].trim() : group.waves[0].targetTimeStr"></div>
@@ -1189,9 +1189,27 @@
                         <td class="p-2 border-r border-slate-200 text-center font-bold text-blue-700 bg-blue-50/30 text-sm" x-text="group.bookingNo"></td>
                         <td class="p-2 border-r border-slate-200 text-center font-medium" x-text="group.waves[0].ownerGroup"></td>
                         <td class="p-2 border-r border-slate-200 text-center font-bold text-slate-800" x-text="group.transporter"></td>
-                        <td class="p-2 border-r border-slate-200 text-center">
-                          <div class="font-bold text-slate-700" x-text="group.vehicleType"></div>
-                          <div class="text-[9px] text-slate-500" x-text="group.waves[0].steps[5].licensePlate || '-'"></div>
+                        <td class="p-2 border-r border-slate-200 text-center align-middle">
+                          <div class="flex flex-col items-center justify-center gap-1">
+                            <span x-show="group.vehicleType && group.vehicleType !== '-'"
+                              class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide bg-slate-100 text-slate-700 border border-slate-300"
+                              x-text="group.vehicleType"></span>
+                            <span x-show="!group.vehicleType || group.vehicleType === '-'" class="text-slate-400 text-[10px]">-</span>
+
+                            <template x-if="getDockAlert(group)">
+                              <span :title="getDockAlert(group).text"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold border cursor-help whitespace-nowrap"
+                                :class="getDockAlert(group).level === 'red' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'">
+                                <span class="w-1.5 h-1.5 rounded-full" :class="getDockAlert(group).level === 'red' ? 'bg-rose-500' : 'bg-amber-500'"></span>
+                                <span x-text="getDockAlert(group).shortText || getDockAlert(group).text"></span>
+                              </span>
+                            </template>
+
+                            <span x-show="!getDockAlert(group) && isTruckAlert(group) && group.steps.truck.status !== 'done'"
+                              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap">
+                              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> LATE
+                            </span>
+                          </div>
                         </td>
                         <td class="p-1 border-r border-slate-200 align-top" style="width: 200px; min-width: 200px; max-width: 200px">
                           <div class="grid grid-cols-3 gap-1 p-1 max-h-[85px] overflow-y-auto custom-scrollbar">
@@ -3697,17 +3715,17 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
             if (!t || !l) return null;
             if (l.status === 'doing' && l.doingDateObj) {
               const hrs = (nowMs - new Date(l.doingDateObj).getTime()) / 3600000;
-              if (hrs >= 4) return { level: 'red', text: 'กดโหลดแล้ว > 4 ชม. ยังไม่กดโหลดเสร็จ' };
+              if (hrs >= 4) return { level: 'red', shortText: 'โหลด > 4 ชม.', text: 'กดโหลดแล้ว > 4 ชม. ยังไม่กดโหลดเสร็จ' };
             }
             if (t.status === 'done' && l.status === 'pending' && t.actualDateObj) {
               const hrs = (nowMs - new Date(t.actualDateObj).getTime()) / 3600000;
-              if (hrs >= 6) return { level: 'red', text: 'รับรถเข้าแล้ว > 6 ชม. ยังไม่กดโหลด' };
+              if (hrs >= 6) return { level: 'red', shortText: 'รอโหลด > 6 ชม.', text: 'รับรถเข้าแล้ว > 6 ชม. ยังไม่กดโหลด' };
             }
             const pickDone = group.steps.pick && group.steps.pick.status === 'done';
             const qcDone = group.steps.qc && group.steps.qc.status === 'done';
             if (t.status === 'pending' && pickDone && qcDone && group.targetDateTime) {
               const hrs = (nowMs - group.targetDateTime.getTime()) / 3600000;
-              if (hrs >= 24) return { level: 'amber', text: 'ข้ามวันแล้ว งานพร้อมโหลด — ยังไม่รับรถเข้า' };
+              if (hrs >= 24) return { level: 'amber', shortText: 'ค้างข้ามวัน', text: 'ข้ามวันแล้ว งานพร้อมโหลด — ยังไม่รับรถเข้า' };
             }
             return null;
           } catch (e) { return null; }
