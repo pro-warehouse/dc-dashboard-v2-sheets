@@ -419,13 +419,25 @@ app.get('/api/waves/live', async (req, res) => {
 
     let resultData = await fetchWaveDataFromSheets();
 
-    resultData = resultData.map((row) => {
-      let cleanRow = { ...row };
-      if (cleanRow.Wave_Number) cleanRow.Wave_Number = standardizeWaveId(cleanRow.Wave_Number);
-      if (cleanRow.Total_Qty) cleanRow.Total_Qty = parseNumericQty(cleanRow.Total_Qty);
-      cleanRow.Allocation_Owner_Group = cleanRow.Owner_Code || 'Other';
-      return cleanRow;
-    });
+    // 🟢 กรองส่งเฉพาะข้อมูล 7 วันล่าสุด ลดขนาดข้อมูลที่ยิงทุก 15 วิ
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 7);
+    cutoffDate.setHours(0, 0, 0, 0);
+
+    resultData = resultData
+      .filter((row) => {
+        const dStr = row.Planned_Pick_Date || row.Planned_Load_Date;
+        if (!dStr) return true;
+        const d = new Date(dStr);
+        return isNaN(d.getTime()) || d >= cutoffDate;
+      })
+      .map((row) => {
+        let cleanRow = { ...row };
+        if (cleanRow.Wave_Number) cleanRow.Wave_Number = standardizeWaveId(cleanRow.Wave_Number);
+        if (cleanRow.Total_Qty) cleanRow.Total_Qty = parseNumericQty(cleanRow.Total_Qty);
+        cleanRow.Allocation_Owner_Group = cleanRow.Owner_Code || 'Other';
+        return cleanRow;
+      });
 
     waveDataCache = resultData;
     waveDataLastFetch = now;
@@ -489,6 +501,40 @@ app.post('/api/waves/update-status', async (req, res) => {
             const rowIndex = index + 1; 
             
             if (rowIndex > 1) { 
+              // 🟢 บันทึกสถานะงานด่วน (Is_Urgent)
+              if (waveUpdate.isUrgent !== undefined) {
+                const urgentIdx = headers.indexOf('Is_Urgent');
+                if (urgentIdx > -1) {
+                  updateData.push({
+                    range: `Wave_Monitoring!${getColLetter(urgentIdx)}${rowIndex}`,
+                    values: [[String(waveUpdate.isUrgent) === 'true' ? 'TRUE' : 'FALSE']]
+                  });
+                }
+              }
+
+              // 🟢 บันทึกข้อมูลแผนงานที่แก้จากปุ่มรูปดินสอ ไม่ให้หายตอนรีเฟรช
+              if (waveUpdate.planUpdate) {
+                const planFields = {
+                  Planned_Pick_Date: waveUpdate.plannedPickDate,
+                  Planned_Pick_Time: waveUpdate.plannedPickTime,
+                  Planned_Load_Date: waveUpdate.plannedLoadDate,
+                  Planned_Load_Time: waveUpdate.plannedLoadTime,
+                  Transporter: waveUpdate.transporter,
+                  Vehicle_Type: waveUpdate.vehicleType,
+                  Vehicle_Booking_No: waveUpdate.bookingNo,
+                  License_Plate: waveUpdate.licensePlate,
+                  Time_Change_Count: waveUpdate.timeChangeCount
+                };
+                Object.entries(planFields).forEach(([colName, val]) => {
+                  const colIdx = headers.indexOf(colName);
+                  if (colIdx > -1 && val !== undefined && val !== null) {
+                    updateData.push({
+                      range: `Wave_Monitoring!${getColLetter(colIdx)}${rowIndex}`,
+                      values: [[val]]
+                    });
+                  }
+                });
+              }
               (waveUpdate.steps || []).forEach(step => {
                 if (step.key === 'allocate') triggerAllocationUpdate = true;
 
@@ -572,9 +618,6 @@ app.post('/api/waves/update-status', async (req, res) => {
       });
 
       // 🟢 ดึงข้อมูลใหม่ล่าสุดมาคำนวณและบันทึกชีต Hourly ทันที!
-      const updatedWaves = await fetchWaveDataFromSheets();
-      await updateHourlyAllocation(updatedWaves);
-
       waveDataCache = null; 
     }
 
