@@ -1070,28 +1070,46 @@ async function syncTmsStatusFromSheet() {
     const tmsRows = tmsRes.data.values || [];
     if (tmsRows.length === 0) return { updatedCount: 0 };
 
-    // 🟢 อัปเดตเฉพาะสถานะ 3 (รับรถเข้า) เท่านั้น ไม่แตะสถานะ 4 (จัดการโหลด)
-    const ARRIVED_STATUSES = ['ถึงจุดที่ 1', 'ส่งสำเร็จ', 'ขึ้นสินค้าแล้ว', 'กำลังจัดส่ง', 'กำลังลงสินค้า'];
-    const waveStatusMap = {}; // { '0000068174': { ata: '...' } }
+    const waveStatusMap = {}; // { '0000068353': { level: 1|2, ata: '...', atd: '...' } }
 
     tmsRows.forEach(row => {
       const waveCol = row[0] || '';
-      const branchCode = String(row[5] || '').trim().toUpperCase();
-      const statusText = String(row[7] || '').trim();
-      const ataDate = row[8] || '';
-      const ataTime = row[9] || '';
+      const branchCode = String(row[5] || '').trim().toUpperCase(); // ช่อง F: รหัสสาขา
+      const statusText = String(row[7] || '').trim();               // ช่อง H: สถานะ
+      const ataDate = String(row[8] || '').trim();                  // ช่อง I: วันที่ ATA
+      const ataTime = String(row[9] || '').trim();                  // ช่อง J: เวลา ATA
+      const atdDate = String(row[10] || '').trim();                 // ช่อง K: วันที่ ATD
+      const atdTime = String(row[11] || '').trim();                 // ช่อง L: เวลา ATD
 
-      if (!waveCol || !statusText) return;
-      if (!ARRIVED_STATUSES.some(s => statusText.includes(s))) return;
+      // 🟢 อ่านเฉพาะแถว PTDC (PTG Distribution Center) เท่านั้น ไม่ยุ่งกับแถวสาขาอื่น
+      if (!waveCol || branchCode !== 'PTDC' || !statusText) return;
+
+      const hasAta = ataDate && ataDate !== '-' && ataTime && ataTime !== '-';
+      const hasAtd = atdDate && atdDate !== '-' && atdTime && atdTime !== '-';
+      const parsedAta = hasAta ? parseTmsDateTime(ataDate, ataTime) : '';
+      const parsedAtd = hasAtd ? parseTmsDateTime(atdDate, atdTime) : '';
+
+      let level = 0;
+      const isLoadedStatus = statusText.includes('ขึ้นสินค้าแล้ว') || statusText.includes('ส่งสำเร็จ');
+      const isArrivedStatus = statusText.includes('ถึงจุดที่ 1') || isLoadedStatus;
+
+      // 🟢 ถ้า "ขึ้นสินค้าแล้ว" หรือ "ส่งสำเร็จ" และช่อง K + L มีวันเวลาครบ -> ถือว่าโหลดเสร็จ (level 2)
+      if (isLoadedStatus && parsedAtd) {
+        level = 2;
+      } else if (isArrivedStatus) {
+        // 🟢 ถ้าแค่ "ถึงจุดที่ 1" (หรือยังไม่มีเวลา K/L) -> ถือว่าแค่รับรถเข้า (level 1)
+        level = 1;
+      }
+      if (level === 0) return;
 
       const waveIds = extractWaveIdsFromTmsText(waveCol);
-      const parsedAta = (branchCode === 'PTDC') ? parseTmsDateTime(ataDate, ataTime) : '';
-
       waveIds.forEach(wId => {
         if (!waveStatusMap[wId]) {
-          waveStatusMap[wId] = { ata: parsedAta };
-        } else if (parsedAta && !waveStatusMap[wId].ata) {
-          waveStatusMap[wId].ata = parsedAta;
+          waveStatusMap[wId] = { level, ata: parsedAta, atd: parsedAtd };
+        } else {
+          if (level > waveStatusMap[wId].level) waveStatusMap[wId].level = level;
+          if (parsedAta && !waveStatusMap[wId].ata) waveStatusMap[wId].ata = parsedAta;
+          if (parsedAtd && !waveStatusMap[wId].atd) waveStatusMap[wId].atd = parsedAtd;
         }
       });
     });
@@ -1120,6 +1138,9 @@ async function syncTmsStatusFromSheet() {
     const stTruckIdx = headers.indexOf('Status_Truck');
     const uTruckIdx = headers.indexOf('User_Truck');
     const tTruckIdx = headers.indexOf('Hist_Truck_Time');
+    const stLoadIdx = headers.indexOf('Status_Load');
+    const uLoadIdx = headers.indexOf('User_Load');
+    const tLoadIdx = headers.indexOf('Hist_Load_Time');
 
     const nowThaiIso = new Date().toLocaleString('en-CA', { hour12: false, timeZone: 'Asia/Bangkok' }).replace(', ', 'T');
     const nowIsoLog = new Date().toISOString();
@@ -1136,17 +1157,33 @@ async function syncTmsStatusFromSheet() {
 
       const rowIndex = idx + 1;
       const curTruckStatus = String(row[stTruckIdx] || '').trim().toLowerCase();
+      const curLoadStatus = String(row[stLoadIdx] || '').trim().toLowerCase();
 
-      // 🟢 อัปเดตเฉพาะ 3. รับรถเข้า (ถ้ายังไม่เป็น done)
-      if (curTruckStatus !== 'done') {
+      // อัปเดต 3. รับรถเข้า
+      if (tmsInfo.level >= 1 && curTruckStatus !== 'done') {
         if (stTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stTruckIdx)}${rowIndex}`, values: [['done']] });
         if (uTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uTruckIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
         if (tTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tTruckIdx)}${rowIndex}`, values: [[tmsInfo.ata || nowThaiIso]] });
         updatedWavesSet.add(wId);
 
-        if (!loggedActions.has(wId)) {
-          loggedActions.add(wId);
+        const logKey = `${wId}_truck`;
+        if (!loggedActions.has(logKey)) {
+          loggedActions.add(logKey);
           logRows.push([nowIsoLog, 'TMS (Auto)', wId, 'เสร็จสิ้น: รับรถเข้า (ซิงค์อัตโนมัติจาก TMS)']);
+        }
+      }
+
+      // อัปเดต 4. จัดการโหลด (เฉพาะเมื่อแถว PTDC ขึ้นสินค้าแล้ว/ส่งสำเร็จ และมีวันเวลา K+L ครบ)
+      if (tmsInfo.level >= 2 && curLoadStatus !== 'done') {
+        if (stLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stLoadIdx)}${rowIndex}`, values: [['done']] });
+        if (uLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uLoadIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
+        if (tLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tLoadIdx)}${rowIndex}`, values: [[tmsInfo.atd || nowThaiIso]] });
+        updatedWavesSet.add(wId);
+
+        const logKey = `${wId}_load`;
+        if (!loggedActions.has(logKey)) {
+          loggedActions.add(logKey);
+          logRows.push([nowIsoLog, 'TMS (Auto)', wId, 'เสร็จสิ้น: โหลดเสร็จ (ซิงค์อัตโนมัติจาก TMS)']);
         }
       }
     });
@@ -1168,7 +1205,7 @@ async function syncTmsStatusFromSheet() {
       }
 
       waveDataCache = null;
-      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะรับรถเข้า ${updatedWavesSet.size} Waves`);
+      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะอัตโนมัติ ${updatedWavesSet.size} Waves (บันทึก Log ${logRows.length} รายการ)`);
     }
 
     return { updatedCount: updatedWavesSet.size };
