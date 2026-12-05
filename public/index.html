@@ -272,7 +272,7 @@
         </div>
       </div>
       <div class="flex items-center gap-4">
-        <button @click="fetchDataFromDB(true); fetchLogsFromDB();"
+        <button @click="fetchDataFromDB(true); fetchLogsFromDB(); fetchLast204Time();"
           class="flex items-center gap-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 hover:text-indigo-700 px-3 py-1.5 rounded-full text-[10px] font-semibold border border-indigo-200 transition-all shadow-sm uppercase tracking-wider active:scale-95">
           <i class="fas fa-sync-alt" :class="(isLoading || isDashboardLoading || loadingProgress > 0) ? 'fa-spin' : ''"></i>
           <!-- 🟢 แสดงข้อความ % ตามสถานะการโหลด -->
@@ -2213,7 +2213,7 @@
             const wmsStatus = String(w.wmsStatus || '').toUpperCase();
             const isAllocateDoneInWeb = this.isStepDone(w.steps && w.steps[0]);
             const p = this.getDisplayTotalPieces(w);
-            if (this.isStepDone(w.steps && w.steps[5])) return;
+            if (this.isStepDone(w.steps && w.steps[2]) || this.isStepDone(w.steps && w.steps[5])) return;
             if (isAllocateDoneInWeb) {
               stats.totalPieces += p;
               if (w.ownerGroup === 'DM02') stats.dm02 += p;
@@ -2360,7 +2360,7 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
                 this.fetchDataFromDB(true);
                 const now = Date.now();
                 if (this.currentView === 'logs' || now - this.lastLogsFetchAt > 1800000) this.fetchLogsFromDB(); // เดิม 30 วิ -> 30 นาที (ลดโหลด แต่ยังรีเฟรชทันทีถ้ากำลังเปิดแท็บ Logs)
-                if (now - this.lastMetaFetchAt > 60000) { this.checkAppVersion(); this.lastMetaFetchAt = now; } // เอา fetchLast204Time() ออกจาก polling: เวลาอัปเดต 204 จะรีเฟรชเฉพาะตอน import จริงเท่านั้น
+                if (now - this.lastMetaFetchAt > 60000) { this.checkAppVersion(); this.fetchLast204Time(); this.lastMetaFetchAt = now; }
               }
             }, 15000);
             this.fetchDockStatus();
