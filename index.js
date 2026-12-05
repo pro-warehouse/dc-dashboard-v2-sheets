@@ -1140,8 +1140,11 @@ async function syncTmsStatusFromSheet() {
     const tLoadIdx = headers.indexOf('Hist_Load_Time');
 
     const nowThaiIso = new Date().toLocaleString('en-CA', { hour12: false, timeZone: 'Asia/Bangkok' }).replace(', ', 'T');
+    const nowIsoLog = new Date().toISOString();
     const updateData = [];
     const updatedWavesSet = new Set();
+    const logRows = [];
+    const loggedActions = new Set(); // ป้องกัน 1 Wave เก็บ Log ซ้ำหลายบรรทัด
 
     dbRows.forEach((row, idx) => {
       if (idx === 0 || !row[waveIdx]) return;
@@ -1153,20 +1156,32 @@ async function syncTmsStatusFromSheet() {
       const curTruckStatus = String(row[stTruckIdx] || '').trim().toLowerCase();
       const curLoadStatus = String(row[stLoadIdx] || '').trim().toLowerCase();
 
-      // อัปเดต 3. รับรถเข้า (เฉพาะเมื่อยังไม่เป็น done — ไม่ทับของเดิมที่น้องกดไว้)
+      // อัปเดต 3. รับรถเข้า
       if (tmsInfo.level >= 1 && curTruckStatus !== 'done') {
         if (stTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stTruckIdx)}${rowIndex}`, values: [['done']] });
         if (uTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uTruckIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
         if (tTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tTruckIdx)}${rowIndex}`, values: [[tmsInfo.ata || nowThaiIso]] });
         updatedWavesSet.add(wId);
+
+        const logKey = `${wId}_truck`;
+        if (!loggedActions.has(logKey)) {
+          loggedActions.add(logKey);
+          logRows.push([nowIsoLog, 'TMS (Auto)', wId, 'เสร็จสิ้น: รับรถเข้า (ซิงค์อัตโนมัติจาก TMS)']);
+        }
       }
 
-      // อัปเดต 4. จัดการโหลด (เฉพาะเมื่อ level = 2 และยังไม่เป็น done)
+      // อัปเดต 4. จัดการโหลด
       if (tmsInfo.level >= 2 && curLoadStatus !== 'done') {
         if (stLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stLoadIdx)}${rowIndex}`, values: [['done']] });
         if (uLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uLoadIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
         if (tLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tLoadIdx)}${rowIndex}`, values: [[tmsInfo.atd || nowThaiIso]] });
         updatedWavesSet.add(wId);
+
+        const logKey = `${wId}_load`;
+        if (!loggedActions.has(logKey)) {
+          loggedActions.add(logKey);
+          logRows.push([nowIsoLog, 'TMS (Auto)', wId, 'เสร็จสิ้น: โหลดเสร็จ (ซิงค์อัตโนมัติจาก TMS)']);
+        }
       }
     });
 
@@ -1175,8 +1190,20 @@ async function syncTmsStatusFromSheet() {
         spreadsheetId: DB_SPREADSHEET_ID,
         requestBody: { valueInputOption: 'USER_ENTERED', data: updateData },
       });
-      waveDataCache = null; // เคลียร์แคชให้หน้าเว็บทุกเครื่องเห็นทันที
-      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะอัตโนมัติ ${updatedWavesSet.size} Waves`);
+
+      // 🟢 บันทึกประวัติลงชีต System_Logs
+      if (logRows.length > 0) {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: DB_SPREADSHEET_ID,
+          range: 'System_Logs!A:D',
+          valueInputOption: 'USER_ENTERED',
+          insertDataOption: 'INSERT_ROWS',
+          requestBody: { values: logRows },
+        });
+      }
+
+      waveDataCache = null;
+      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะอัตโนมัติ ${updatedWavesSet.size} Waves (บันทึก Log ${logRows.length} รายการ)`);
     }
 
     return { updatedCount: updatedWavesSet.size };
