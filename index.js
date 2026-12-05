@@ -1063,7 +1063,6 @@ async function syncTmsStatusFromSheet() {
   if (!isSheetsDbConfigured) return { updatedCount: 0 };
   await sheetLock.acquire();
   try {
-    // 1. อ่านข้อมูลจากชีต TMS Status (เริ่มแถว 4 ตามโครงสร้างตาราง)
     const tmsRes = await sheets.spreadsheets.values.get({
       spreadsheetId: TMS_SPREADSHEET_ID,
       range: `'${TMS_SHEET_NAME}'!A4:L`,
@@ -1071,48 +1070,34 @@ async function syncTmsStatusFromSheet() {
     const tmsRows = tmsRes.data.values || [];
     if (tmsRows.length === 0) return { updatedCount: 0 };
 
-    const DONE_BOTH_STATUSES = ['ส่งสำเร็จ', 'ขึ้นสินค้าแล้ว', 'กำลังจัดส่ง', 'กำลังลงสินค้า'];
-    const waveStatusMap = {}; // { '0000068174': { level: 1|2, ata: '...', atd: '...' } }
+    // 🟢 อัปเดตเฉพาะสถานะ 3 (รับรถเข้า) เท่านั้น ไม่แตะสถานะ 4 (จัดการโหลด)
+    const ARRIVED_STATUSES = ['ถึงจุดที่ 1', 'ส่งสำเร็จ', 'ขึ้นสินค้าแล้ว', 'กำลังจัดส่ง', 'กำลังลงสินค้า'];
+    const waveStatusMap = {}; // { '0000068174': { ata: '...' } }
 
     tmsRows.forEach(row => {
-      const waveCol = row[0] || '';      // ช่อง A: Wave No.
-      const branchCode = String(row[5] || '').trim().toUpperCase(); // ช่อง F: รหัสสาขา (PTDC)
-      const statusText = String(row[7] || '').trim(); // ช่อง H: สถานะแต่ละสถานที่
-      const ataDate = row[8] || '';      // ช่อง I: วันที่ ATA
-      const ataTime = row[9] || '';      // ช่อง J: เวลา ATA
-      const atdDate = row[10] || '';     // ช่อง K: วันที่ ATD
-      const atdTime = row[11] || '';     // ช่อง L: เวลา ATD
+      const waveCol = row[0] || '';
+      const branchCode = String(row[5] || '').trim().toUpperCase();
+      const statusText = String(row[7] || '').trim();
+      const ataDate = row[8] || '';
+      const ataTime = row[9] || '';
 
       if (!waveCol || !statusText) return;
-
-      // เช็กเงื่อนไขสถานะ: level 2 = เสร็จทั้งรับรถเข้า+โหลด, level 1 = เสร็จแค่รับรถเข้า
-      let level = 0;
-      if (DONE_BOTH_STATUSES.some(s => statusText.includes(s))) {
-        level = 2;
-      } else if (statusText.includes('ถึงจุดที่ 1') || statusText.includes('PTDC')) {
-        level = 1;
-      }
-      if (level === 0) return;
+      if (!ARRIVED_STATUSES.some(s => statusText.includes(s))) return;
 
       const waveIds = extractWaveIdsFromTmsText(waveCol);
-      const isPtdcRow = branchCode === 'PTDC';
-      const parsedAta = isPtdcRow ? parseTmsDateTime(ataDate, ataTime) : '';
-      const parsedAtd = isPtdcRow ? parseTmsDateTime(atdDate, atdTime) : '';
+      const parsedAta = (branchCode === 'PTDC') ? parseTmsDateTime(ataDate, ataTime) : '';
 
       waveIds.forEach(wId => {
         if (!waveStatusMap[wId]) {
-          waveStatusMap[wId] = { level, ata: parsedAta, atd: parsedAtd };
-        } else {
-          if (level > waveStatusMap[wId].level) waveStatusMap[wId].level = level;
-          if (parsedAta && !waveStatusMap[wId].ata) waveStatusMap[wId].ata = parsedAta;
-          if (parsedAtd && !waveStatusMap[wId].atd) waveStatusMap[wId].atd = parsedAtd;
+          waveStatusMap[wId] = { ata: parsedAta };
+        } else if (parsedAta && !waveStatusMap[wId].ata) {
+          waveStatusMap[wId].ata = parsedAta;
         }
       });
     });
 
     if (Object.keys(waveStatusMap).length === 0) return { updatedCount: 0 };
 
-    // 2. อ่านข้อมูลปัจจุบันใน Wave_Monitoring เพื่อเทียบและอัปเดตเฉพาะคิวที่ยังไม่เสร็จ
     const dbRes = await sheets.spreadsheets.values.get({
       spreadsheetId: DB_SPREADSHEET_ID,
       range: 'Wave_Monitoring!A:AT',
@@ -1135,16 +1120,13 @@ async function syncTmsStatusFromSheet() {
     const stTruckIdx = headers.indexOf('Status_Truck');
     const uTruckIdx = headers.indexOf('User_Truck');
     const tTruckIdx = headers.indexOf('Hist_Truck_Time');
-    const stLoadIdx = headers.indexOf('Status_Load');
-    const uLoadIdx = headers.indexOf('User_Load');
-    const tLoadIdx = headers.indexOf('Hist_Load_Time');
 
     const nowThaiIso = new Date().toLocaleString('en-CA', { hour12: false, timeZone: 'Asia/Bangkok' }).replace(', ', 'T');
     const nowIsoLog = new Date().toISOString();
     const updateData = [];
     const updatedWavesSet = new Set();
     const logRows = [];
-    const loggedActions = new Set(); // ป้องกัน 1 Wave เก็บ Log ซ้ำหลายบรรทัด
+    const loggedActions = new Set();
 
     dbRows.forEach((row, idx) => {
       if (idx === 0 || !row[waveIdx]) return;
@@ -1154,33 +1136,17 @@ async function syncTmsStatusFromSheet() {
 
       const rowIndex = idx + 1;
       const curTruckStatus = String(row[stTruckIdx] || '').trim().toLowerCase();
-      const curLoadStatus = String(row[stLoadIdx] || '').trim().toLowerCase();
 
-      // อัปเดต 3. รับรถเข้า
-      if (tmsInfo.level >= 1 && curTruckStatus !== 'done') {
+      // 🟢 อัปเดตเฉพาะ 3. รับรถเข้า (ถ้ายังไม่เป็น done)
+      if (curTruckStatus !== 'done') {
         if (stTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stTruckIdx)}${rowIndex}`, values: [['done']] });
         if (uTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uTruckIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
         if (tTruckIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tTruckIdx)}${rowIndex}`, values: [[tmsInfo.ata || nowThaiIso]] });
         updatedWavesSet.add(wId);
 
-        const logKey = `${wId}_truck`;
-        if (!loggedActions.has(logKey)) {
-          loggedActions.add(logKey);
+        if (!loggedActions.has(wId)) {
+          loggedActions.add(wId);
           logRows.push([nowIsoLog, 'TMS (Auto)', wId, 'เสร็จสิ้น: รับรถเข้า (ซิงค์อัตโนมัติจาก TMS)']);
-        }
-      }
-
-      // อัปเดต 4. จัดการโหลด
-      if (tmsInfo.level >= 2 && curLoadStatus !== 'done') {
-        if (stLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stLoadIdx)}${rowIndex}`, values: [['done']] });
-        if (uLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uLoadIdx)}${rowIndex}`, values: [['TMS (Auto)']] });
-        if (tLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tLoadIdx)}${rowIndex}`, values: [[tmsInfo.atd || nowThaiIso]] });
-        updatedWavesSet.add(wId);
-
-        const logKey = `${wId}_load`;
-        if (!loggedActions.has(logKey)) {
-          loggedActions.add(logKey);
-          logRows.push([nowIsoLog, 'TMS (Auto)', wId, 'เสร็จสิ้น: โหลดเสร็จ (ซิงค์อัตโนมัติจาก TMS)']);
         }
       }
     });
@@ -1191,7 +1157,6 @@ async function syncTmsStatusFromSheet() {
         requestBody: { valueInputOption: 'USER_ENTERED', data: updateData },
       });
 
-      // 🟢 บันทึกประวัติลงชีต System_Logs
       if (logRows.length > 0) {
         await sheets.spreadsheets.values.append({
           spreadsheetId: DB_SPREADSHEET_ID,
@@ -1203,7 +1168,7 @@ async function syncTmsStatusFromSheet() {
       }
 
       waveDataCache = null;
-      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะอัตโนมัติ ${updatedWavesSet.size} Waves (บันทึก Log ${logRows.length} รายการ)`);
+      console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะรับรถเข้า ${updatedWavesSet.size} Waves`);
     }
 
     return { updatedCount: updatedWavesSet.size };
@@ -1215,6 +1180,65 @@ async function syncTmsStatusFromSheet() {
   }
 }
 
+// 🧹 API ล้างสถานะ 4 (โหลดเสร็จ) เฉพาะรายการที่ TMS (Auto) เคยบันทึกไว้
+app.get('/api/clear-tms-load', async (req, res) => {
+  await sheetLock.acquire();
+  try {
+    if (!isSheetsDbConfigured) return res.json({ success: false, message: 'ยังไม่ได้เชื่อมต่อ Sheets' });
+
+    const dbRes = await sheets.spreadsheets.values.get({
+      spreadsheetId: DB_SPREADSHEET_ID,
+      range: 'Wave_Monitoring!A:AT',
+    });
+    const dbRows = dbRes.data.values || [];
+    if (dbRows.length <= 1) return res.json({ success: true, clearedRows: 0 });
+
+    const headers = dbRows[0];
+    const getColLetter = (colIndex) => {
+      let temp, letter = '';
+      while (colIndex >= 0) {
+        temp = colIndex % 26;
+        letter = String.fromCharCode(temp + 65) + letter;
+        colIndex = (colIndex - temp) / 26 - 1;
+      }
+      return letter;
+    };
+
+    const stLoadIdx = headers.indexOf('Status_Load');
+    const uLoadIdx = headers.indexOf('User_Load');
+    const tLoadIdx = headers.indexOf('Hist_Load_Time');
+
+    const updateData = [];
+    let clearedRows = 0;
+
+    dbRows.forEach((row, idx) => {
+      if (idx === 0) return;
+      const loadUser = String(row[uLoadIdx] || '').trim();
+      if (loadUser === 'TMS (Auto)') {
+        const rowIndex = idx + 1;
+        if (stLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(stLoadIdx)}${rowIndex}`, values: [['pending']] });
+        if (uLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(uLoadIdx)}${rowIndex}`, values: [['']] });
+        if (tLoadIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(tLoadIdx)}${rowIndex}`, values: [['']] });
+        clearedRows++;
+      }
+    });
+
+    if (updateData.length > 0) {
+      await sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: DB_SPREADSHEET_ID,
+        requestBody: { valueInputOption: 'USER_ENTERED', data: updateData },
+      });
+      waveDataCache = null;
+    }
+
+    res.json({ success: true, message: `ล้างสถานะโหลดของ TMS (Auto) เรียบร้อยแล้ว ${clearedRows} แถว`, clearedRows });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  } finally {
+    sheetLock.release();
+  }
+});
+
 app.post('/api/sync-tms-sheet', async (req, res) => {
   try {
     const result = await syncTmsStatusFromSheet();
@@ -1224,7 +1248,6 @@ app.post('/api/sync-tms-sheet', async (req, res) => {
   }
 });
 
-// 🟢 ซิงค์สถานะจาก TMS อัตโนมัติทุกๆ 5 นาที (และรันครั้งแรกหลังเปิดเซิร์ฟเวอร์ 15 วินาที)
 setTimeout(() => syncTmsStatusFromSheet().catch(() => {}), 15000);
 setInterval(() => syncTmsStatusFromSheet().catch(() => {}), 5 * 60 * 1000);
 
