@@ -527,7 +527,8 @@
         </div>
       </div>
     </div>
-    <!-- 🚀 Operations View -->
+
+    <!-- 📜 Logs View -->
     <div x-show="currentView === 'logs'"
       class="flex-1 flex flex-col bg-slate-50 relative z-10 h-full p-6 overflow-hidden" x-cloak>
       <div class="flex justify-between items-end mb-4 flex-shrink-0">
@@ -610,7 +611,8 @@
         </div>
       </div>
     </div>
-    
+
+    <!-- 🚀 Operations View -->
     <div x-show="currentView === 'operations'" class="flex-1 scroll-area custom-scrollbar" id="mainScrollArea" x-cloak>
       <div class="h-full flex flex-col px-6 py-4">
         <div x-show="isLoading" class="flex flex-col items-center justify-center py-32">
@@ -953,290 +955,287 @@
       </div>
     </div>
     <!-- 🚚 Transporter View (Dock Monitor) -->
-        <div x-show="currentView === 'transporter'" class="flex-1 flex flex-col overflow-y-auto custom-scrollbar pb-32 relative bg-slate-50" id="transporterScrollArea" x-cloak>
-          <div class="px-6 py-4 min-h-full">
-            <div x-show="filterTab === 'all'">
-              <!-- Dock Heatmap -->
-              <div class="flex items-center justify-between mb-2.5 no-print px-1">
-                <div class="text-[11px] font-bold text-slate-600 uppercase tracking-widest flex items-center gap-1.5"><i class="fas fa-door-open text-blue-500"></i> DOCK MONITOR</div>
-                <div class="flex items-center gap-4 text-[9px] font-semibold text-slate-500 uppercase tracking-widest bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">
-                  <span class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-[3px] bg-slate-100 border border-slate-300"></div> ว่าง (Empty)</span>
-                  <span class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-[3px] bg-emerald-50 border-2 border-emerald-400"></div> ปกติ (On-Time)</span>
-                  <span class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-[3px] bg-rose-50 border-2 border-rose-400 animate-pulse"></div> ล่าช้า (Late)</span>
+    <div x-show="currentView === 'transporter'" class="flex-1 flex flex-col overflow-y-auto custom-scrollbar pb-32 relative bg-slate-50" id="transporterScrollArea" x-cloak>
+      <div class="px-6 py-4 min-h-full">
+        <div x-show="filterTab === 'all'">
+          <!-- Dock Heatmap -->
+          <div class="flex items-center justify-between mb-2.5 no-print px-1">
+            <div class="text-[11px] font-bold text-slate-600 uppercase tracking-widest flex items-center gap-1.5"><i class="fas fa-door-open text-blue-500"></i> DOCK MONITOR</div>
+            <div class="flex items-center gap-4 text-[9px] font-semibold text-slate-500 uppercase tracking-widest bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">
+              <span class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-[3px] bg-slate-100 border border-slate-300"></div> ว่าง (Empty)</span>
+              <span class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-[3px] bg-emerald-50 border-2 border-emerald-400"></div> ปกติ (On-Time)</span>
+              <span class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-[3px] bg-rose-50 border-2 border-rose-400 animate-pulse"></div> ล่าช้า (Late)</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-13 gap-1.5 mb-5 no-print" style="display: grid; grid-template-columns: repeat(13, minmax(0, 1fr));">
+            <template x-for="i in 13" :key="i">
+              <div class="flex flex-col min-h-[140px] rounded-xl border transition-all duration-300 shadow-sm overflow-hidden bg-white" :class="getDockWaveObj('Dock ' + String(i).padStart(2,'0')) ? (isDockOverSLA(getDockWaveObj('Dock ' + String(i).padStart(2,'0'))) ? 'border-rose-400 ring-2 ring-rose-100' : 'border-emerald-400 ring-2 ring-emerald-50') : 'border-slate-200 opacity-60'">
+                <div class="py-1 text-[10px] font-bold text-center uppercase tracking-tighter" :class="getDockWaveObj('Dock ' + String(i).padStart(2,'0')) ? (isDockOverSLA(getDockWaveObj('Dock ' + String(i).padStart(2,'0'))) ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-white') : 'bg-slate-100 text-slate-500'">
+                  <span x-text="'D' + String(i).padStart(2,'0')"></span>
+                </div>
+                <div class="flex-1 p-1 flex flex-col justify-between items-center text-center">
+                  <template x-if="getDockWaveObj('Dock ' + String(i).padStart(2,'0'))">
+                    <div class="w-full flex flex-col items-center gap-0.5">
+                      <div class="text-[9px] font-bold text-blue-600 truncate w-full" x-text="getDockWaveInfo('Dock ' + String(i).padStart(2,'0'))"></div>
+                      <template x-if="getDockLicensePlate('Dock ' + String(i).padStart(2,'0'))">
+                        <div class="text-[8px] font-extrabold text-slate-700 bg-slate-100 border border-slate-200 px-1 py-0.5 rounded truncate max-w-full leading-none" x-text="getDockLicensePlate('Dock ' + String(i).padStart(2,'0'))"></div>
+                      </template>
+                      <template x-if="getDockTransporterOrDriver('Dock ' + String(i).padStart(2,'0'))">
+                        <div class="text-[7px] font-medium text-slate-500 truncate w-full leading-none" x-text="getDockTransporterOrDriver('Dock ' + String(i).padStart(2,'0'))" :title="getDockTransporterOrDriver('Dock ' + String(i).padStart(2,'0'))"></div>
+                      </template>
+                      <div class="flex flex-col items-center leading-none mt-0.5">
+                        <span class="text-[7px] font-medium text-slate-400" x-text="getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actualDateObj && getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actualDateObj.getFullYear() > 2000 ? getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actualDateObj.toLocaleDateString('th-TH', {day:'numeric', month:'short'}) : '-'"></span>
+                        <span class="text-[11px] font-bold" :class="isDockOverSLA(getDockWaveObj('Dock ' + String(i).padStart(2,'0'))) ? 'text-rose-600' : 'text-emerald-700'" x-text="getDockElapsedStr(getDockWaveObj('Dock ' + String(i).padStart(2,'0')))"></span>
+                      </div>
+                      <button x-show="!isGuest" @click.stop="quickFinishDockLoad('Dock ' + String(i).padStart(2,'0'))" class="w-full mt-0.5 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white py-1 px-1 rounded text-[8px] font-bold shadow-sm flex items-center justify-center gap-1 transition-all animate-pulse" title="กดจบงานโหลดสินค้านี้"><i class="fas fa-check-double text-[8px]"></i><span>โหลดเสร็จ</span></button>
+                      <div class="mt-0.5 bg-blue-50 text-blue-600 px-1 py-0.5 rounded-[4px] text-[7px] font-medium truncate w-full shadow-sm border border-blue-100" :title="getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actionUser" x-text="getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actionUser !== '-' ? getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actionUser : 'System'"></div>
+                    </div>
+                  </template>
+                  <template x-if="!getDockWaveObj('Dock ' + String(i).padStart(2,'0'))">
+                    <div class="flex flex-col items-center justify-center opacity-20 my-auto"><i class="fas fa-minus text-[10px]"></i><span class="text-[7px] font-bold mt-1 uppercase">Empty</span></div>
+                  </template>
                 </div>
               </div>
-              <div class="grid grid-cols-13 gap-1.5 mb-5 no-print" style="display: grid; grid-template-columns: repeat(13, minmax(0, 1fr));">
-                <template x-for="i in 13" :key="i">
-                  <div class="flex flex-col min-h-[140px] rounded-xl border transition-all duration-300 shadow-sm overflow-hidden bg-white" :class="getDockWaveObj('Dock ' + String(i).padStart(2,'0')) ? (isDockOverSLA(getDockWaveObj('Dock ' + String(i).padStart(2,'0'))) ? 'border-rose-400 ring-2 ring-rose-100' : 'border-emerald-400 ring-2 ring-emerald-50') : 'border-slate-200 opacity-60'">
-                    <div class="py-1 text-[10px] font-bold text-center uppercase tracking-tighter" :class="getDockWaveObj('Dock ' + String(i).padStart(2,'0')) ? (isDockOverSLA(getDockWaveObj('Dock ' + String(i).padStart(2,'0'))) ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-white') : 'bg-slate-100 text-slate-500'">
-                      <span x-text="'D' + String(i).padStart(2,'0')"></span>
-                    </div>
-                    <div class="flex-1 p-1 flex flex-col justify-between items-center text-center">
-                      <template x-if="getDockWaveObj('Dock ' + String(i).padStart(2,'0'))">
-                        <div class="w-full flex flex-col items-center gap-0.5">
-                          <div class="text-[9px] font-bold text-blue-600 truncate w-full" x-text="getDockWaveInfo('Dock ' + String(i).padStart(2,'0'))"></div>
-                          <template x-if="getDockLicensePlate('Dock ' + String(i).padStart(2,'0'))">
-                            <div class="text-[8px] font-extrabold text-slate-700 bg-slate-100 border border-slate-200 px-1 py-0.5 rounded truncate max-w-full leading-none" x-text="getDockLicensePlate('Dock ' + String(i).padStart(2,'0'))"></div>
-                          </template>
-                          <template x-if="getDockTransporterOrDriver('Dock ' + String(i).padStart(2,'0'))">
-                            <div class="text-[7px] font-medium text-slate-500 truncate w-full leading-none" x-text="getDockTransporterOrDriver('Dock ' + String(i).padStart(2,'0'))" :title="getDockTransporterOrDriver('Dock ' + String(i).padStart(2,'0'))"></div>
-                          </template>
-                          <div class="flex flex-col items-center leading-none mt-0.5">
-                            <span class="text-[7px] font-medium text-slate-400" x-text="getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actualDateObj && getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actualDateObj.getFullYear() > 2000 ? getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actualDateObj.toLocaleDateString('th-TH', {day:'numeric', month:'short'}) : '-'"></span>
-                            <span class="text-[11px] font-bold" :class="isDockOverSLA(getDockWaveObj('Dock ' + String(i).padStart(2,'0'))) ? 'text-rose-600' : 'text-emerald-700'" x-text="getDockElapsedStr(getDockWaveObj('Dock ' + String(i).padStart(2,'0')))"></span>
-                          </div>
-                          <button x-show="!isGuest" @click.stop="quickFinishDockLoad('Dock ' + String(i).padStart(2,'0'))" class="w-full mt-0.5 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white py-1 px-1 rounded text-[8px] font-bold shadow-sm flex items-center justify-center gap-1 transition-all animate-pulse" title="กดจบงานโหลดสินค้านี้"><i class="fas fa-check-double text-[8px]"></i><span>โหลดเสร็จ</span></button>
-                          <div class="mt-0.5 bg-blue-50 text-blue-600 px-1 py-0.5 rounded-[4px] text-[7px] font-medium truncate w-full shadow-sm border border-blue-100" :title="getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actionUser" x-text="getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actionUser !== '-' ? getDockWaveObj('Dock ' + String(i).padStart(2,'0')).steps[5].actionUser : 'System'"></div>
+            </template>
+          </div>
+
+          <div class="flex items-center gap-2 mb-4 bg-white p-2 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+            <button @click="transporterActiveFilter = 'all'" :class="transporterActiveFilter === 'all' ? 'bg-slate-800 text-white shadow-md' : 'text-slate-500 hover:bg-slate-50'" class="px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap">ทั้งหมด</button>
+            <button @click="transporterActiveFilter = 'pending_truck'" :class="transporterActiveFilter === 'pending_truck' ? 'bg-slate-200 text-slate-700 shadow-sm border-slate-300' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-truck text-slate-400 mr-1"></i>รอรถเข้า</button>
+            <button @click="transporterActiveFilter = 'ready_load'" :class="transporterActiveFilter === 'ready_load' ? 'bg-amber-100 text-amber-700 shadow-sm border-amber-200' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-box text-amber-500 mr-1"></i>ของพร้อม/รอโหลด</button>
+            <button @click="transporterActiveFilter = 'wait_load'" :class="transporterActiveFilter === 'wait_load' ? 'bg-blue-100 text-blue-700 shadow-sm border-blue-200' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-truck-loading text-blue-500 mr-1"></i>รถเทียบท่า/รอโหลด</button>
+            <button @click="transporterActiveFilter = 'loading'" :class="transporterActiveFilter === 'loading' ? 'bg-emerald-100 text-emerald-700 shadow-sm border-emerald-200' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-spinner fa-spin text-emerald-500 mr-1"></i>กำลังโหลด</button>
+          </div>
+
+          <div x-show="computedFilteredGroupedTransporterWaves.length === 0" class="text-center py-20 bg-white rounded-xl border border-slate-200 shadow-sm mt-2">
+            <i class="fas fa-truck-slash text-4xl text-slate-300 mb-3 block"></i><p class="text-xs font-semibold text-slate-400">ไม่พบข้อมูลรถขนส่งในสถานะที่เลือก</p>
+          </div>
+
+          <div x-show="computedFilteredGroupedTransporterWaves.length > 0" class="w-full overflow-x-auto overflow-y-auto max-h-[75vh] custom-scrollbar bg-white shadow-sm border border-slate-300 mt-2 rounded-xl">
+            <table class="w-full border-collapse text-left whitespace-nowrap min-w-[1400px] ops-table">
+              <thead class="bg-slate-100 text-slate-600 text-[10px] text-center border-b-2 border-slate-300 shadow-sm sticky top-0 z-10 font-semibold">
+                <tr>
+                  <th class="p-2 border-r border-slate-300 w-24">แผนวันที่หยิบ</th>
+                  <th class="p-2 border-r border-slate-300 w-28">แผนเวลาโหลด</th>
+                  <th class="p-2 border-r border-slate-300 w-16 text-blue-600">Trip</th>
+                  <th class="p-2 border-r border-slate-300 w-16">Owner</th>
+                  <th class="p-2 border-r border-slate-300 w-28">ขนส่ง (Transporter)</th>
+                  <th class="p-2 border-r border-slate-300 w-20">ประเภทรถ</th>
+                  <th class="p-2 border-r border-slate-300 w-24">ทะเบียนรถ</th>
+                  <th class="p-2 border-r border-slate-300 w-24">Booking No.</th>
+                  <th class="p-2 border-r border-slate-300 w-20">ประเภท</th>
+                  <th class="p-2 border-r border-slate-300 w-40">รายการWave</th>
+                  <th class="p-2 border-r border-slate-300 w-24 text-slate-500"><i class="fas fa-history"></i> ประวัติแก้ไขเวลา</th>
+                  <th class="p-2 border-r border-slate-300 w-24">1. หยิบรวม</th>
+                  <th class="p-2 border-r border-slate-300 w-24">2. QC รวม</th>
+                  <th class="p-2 border-r border-slate-300 w-28 text-blue-600 font-bold">3. รับรถเข้า</th>
+                  <th class="p-2 w-32 text-amber-600 font-bold">4. จัดการโหลด</th>
+                  <th class="p-2 w-10 text-slate-400"><i class="fas fa-cog"></i></th>
+                </tr>
+              </thead>
+              <tbody class="text-[11px] text-slate-700 font-medium">
+                <template x-for="(group, index) in computedFilteredGroupedTransporterWaves.slice(0, transporterLimit)" :key="group.displayId">
+                  <tr class="border-b border-slate-200 transition-colors hover:bg-blue-50/70" :class="(getDockAlert(group) && getDockAlert(group).level === 'red') ? 'bg-rose-50/40 border-l-4 border-l-rose-500' : ((getDockAlert(group) && getDockAlert(group).level === 'amber') ? 'bg-amber-50/30 border-l-4 border-l-amber-400' : ((isTruckAlert(group) && group.steps.truck.status === 'pending') ? 'bg-rose-50/20 border-l-4 border-l-rose-300' : (index % 2 === 0 ? 'bg-white' : 'bg-slate-50')))">
+                    <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-500" x-text="group.waves[0].pickDateDisplay"></td>
+                    <td class="p-2 border-r border-slate-200 text-center font-bold bg-slate-50/50">
+                      <div class="text-blue-700 text-xs" x-text="group.waves[0].targetTimeStr.split('|')[1] ? group.waves[0].targetTimeStr.split('|')[1].trim() : group.waves[0].targetTimeStr"></div>
+                      <div class="text-slate-600 text-xs mt-0.5" x-text="group.waves[0].targetTimeStr.split('|')[0] ? group.waves[0].targetTimeStr.split('|')[0].trim() : ''"></div>
+                    </td>
+                    <td class="p-2 border-r border-slate-200 text-center font-bold text-blue-600 bg-blue-50/30 text-base" x-text="group.waves[0].tripNo"></td>
+                    <td class="p-0 border-r border-slate-200 text-center font-bold" :class="group.waves[0].ownerGroup === 'DM02' ? 'bg-emerald-100 text-emerald-800' : (group.waves[0].ownerGroup === 'DP02' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600')">
+                      <div class="w-full h-full min-h-[50px] flex items-center justify-center text-[10px]" x-text="group.waves[0].ownerGroup"></div>
+                    </td>
+                    <td class="p-2 border-r border-slate-200 text-center font-bold text-slate-800" x-text="group.transporter"></td>
+                    <td class="p-2 border-r border-slate-200 text-center align-middle">
+                      <div class="flex flex-col items-center justify-center gap-1">
+                        <span x-show="group.vehicleType && group.vehicleType !== '-'"
+                          class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide bg-slate-100 text-slate-700 border border-slate-300"
+                          x-text="group.vehicleType"></span>
+                        <span x-show="!group.vehicleType || group.vehicleType === '-'" class="text-slate-400 text-[10px]">-</span>
+
+                        <template x-if="getDockAlert(group)">
+                          <span :title="getDockAlert(group).text"
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold border cursor-help whitespace-nowrap"
+                            :class="getDockAlert(group).level === 'red' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'">
+                            <span class="w-1.5 h-1.5 rounded-full" :class="getDockAlert(group).level === 'red' ? 'bg-rose-500' : 'bg-amber-500'"></span>
+                            <span x-text="getDockAlert(group).shortText || getDockAlert(group).text"></span>
+                          </span>
+                        </template>
+
+                        <span x-show="!getDockAlert(group) && isTruckAlert(group) && group.steps.truck.status !== 'done'"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap">
+                          <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> LATE
+                        </span>
+                      </div>
+                    </td>
+                    <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-700" x-text="group.waves[0].steps[5].licensePlate || '-'"></td>
+                    <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-600" x-text="group.bookingNo"></td>
+                    <td class="p-2 border-r border-slate-200 text-center" :class="(group.waves[0].orderType && group.waves[0].orderType !== '-') ? 'text-rose-600 font-semibold' : 'text-slate-600'" x-text="(group.waves[0].orderType && group.waves[0].orderType !== '-') ? group.waves[0].orderType : 'Normal'"></td>
+                    <td class="p-2 border-r border-slate-200 text-center">
+                      <div class="flex flex-wrap gap-1 justify-center max-h-[56px] overflow-y-auto custom-scrollbar px-1">
+                        <template x-for="waveId in group.ids" :key="waveId"><span class="bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded text-[8px] font-semibold shadow-sm cursor-pointer hover:bg-blue-100 transition-colors" @click="scrollToWave(waveId)" x-text="standardizeWaveId(waveId)"></span></template>
+                      </div>
+                    </td>
+                    <td class="p-1 border-r border-slate-200 text-center align-middle bg-slate-50/50">
+                      <template x-if="group.timeChangeCount === 0"><span class="text-[10px] text-slate-300 font-medium">-</span></template>
+                      <template x-if="group.timeChangeCount > 0">
+                        <div class="flex flex-col items-center justify-center gap-1">
+                          <span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[9px] font-bold border border-amber-200 shadow-sm flex items-center gap-1"><i class="fas fa-history"></i> เลื่อน<span x-text="group.timeChangeCount"></span>ครั้ง</span><span class="text-[7px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">อัปเดตโดยขนส่ง</span>
                         </div>
                       </template>
-                      <template x-if="!getDockWaveObj('Dock ' + String(i).padStart(2,'0'))">
-                        <div class="flex flex-col items-center justify-center opacity-20 my-auto"><i class="fas fa-minus text-[10px]"></i><span class="text-[7px] font-bold mt-1 uppercase">Empty</span></div>
-                      </template>
-                    </div>
-                  </div>
+                    </td>
+                    <template x-for="stepKey in ['pick', 'qc']" :key="stepKey">
+                      <td class="p-0 border-r border-slate-200 text-center align-top relative group" :class="group.steps[stepKey].status === 'done' ? 'bg-[#0aa66c]' : (group.steps[stepKey].status === 'doing' ? 'bg-blue-50/40' : '')">
+                        <div class="w-full h-full min-h-[70px] flex flex-col items-center justify-center p-1.5 relative">
+                          <template x-if="group.steps[stepKey].status === 'pending'">
+                            <div class="w-full flex flex-col items-center gap-0.5">
+                              <div class="text-[9px] font-medium text-slate-500" x-text="group.steps[stepKey].slaTimeStr"></div>
+                              <span class="text-slate-400 text-[10px] font-medium"><i class="fas fa-clock mb-1 block"></i>รอทำ</span>
+                            </div>
+                          </template>
+                          <template x-if="group.steps[stepKey].status === 'doing'">
+                            <div class="w-full flex flex-col items-center gap-0.5">
+                              <div class="text-[9px] font-semibold text-blue-800" x-text="group.steps[stepKey].slaTimeStr"></div>
+                              <span class="text-blue-600 text-[10px] font-bold animate-pulse"><i class="fas fa-spinner fa-spin mb-1 block"></i>กำลังทำ</span>
+                            </div>
+                          </template>
+                          <template x-if="group.steps[stepKey].status === 'done'">
+                            <div class="w-full h-full flex flex-col items-center justify-center relative p-1 gap-1">
+                              <div class="text-white/90 font-medium text-[9px] mb-0.5" x-text="group.steps[stepKey].slaTimeStr"></div>
+                              <div class="text-white font-medium text-[9px] flex items-center justify-center gap-1.5 bg-black/20 px-2 py-1 rounded-lg shadow-inner w-full whitespace-nowrap overflow-hidden border border-black/10">
+                                <i class="fas fa-check-circle text-white text-[10px]"></i>
+                                <span class="truncate" x-text="formatStampTime(group.steps[stepKey].actualDateObj, group.steps[stepKey].actualTime)"></span>
+                              </div>
+                              <div class="text-[8px] text-white/90 truncate w-full mt-0.5 font-bold uppercase tracking-widest">เสร็จสิ้น</div>
+                            </div>
+                          </template>
+                        </div>
+                      </td>
+                    </template>
+                    <td class="p-1.5 border-r border-slate-200 text-center align-middle relative w-28 group" :class="group.steps.truck.status === 'done' ? 'bg-[#0aa66c]' : ''">
+                      <div class="w-full h-full min-h-[70px] flex flex-col items-center justify-center relative">
+                        <button x-show="!isGuest && group.steps.truck.status !== 'pending' && group.steps.load.status !== 'done'" @click="checkShiftAndExecute(() => openUndoGroupModal(group.waves.map(w => w.rowKey), 'truck'))" class="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-700 bg-white/90 rounded w-4 h-4 flex items-center justify-center transition-opacity z-10 shadow-sm border border-rose-200" title="ย้อนสถานะรับรถเข้า"><i class="fas fa-undo text-[8px]"></i></button>
+                        <template x-if="group.steps.truck.status !== 'done'">
+                          <div class="w-full px-1.5 flex flex-col items-center gap-1">
+                            <div class="text-[9px] font-medium text-slate-500" x-text="group.steps.truck.slaTimeStr"></div>
+                            <button x-show="!isGuest" @click="quickFinishGroupTruck(group.waves.map(w => w.rowKey))" class="w-full bg-white border py-1.5 rounded-lg text-[9px] font-semibold hover:bg-blue-50 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-1.5" :class="group.steps.truck.status === 'doing' ? 'text-amber-600 border-amber-300' : 'text-blue-600 border-blue-300'">
+                              <i class="fas fa-truck-loading"></i><span x-text="group.steps.truck.status === 'doing' ? 'เช็คอินรถ (ต่อ)' : 'เช็คอินรถ'"></span>
+                            </button>
+                          </div>
+                        </template>
+                        <template x-if="group.steps.truck.status === 'done'">
+                          <div class="w-full flex flex-col items-center justify-center p-1 gap-1">
+                            <div class="text-white/90 font-medium text-[9px] mb-0.5" x-text="group.steps.truck.slaTimeStr"></div>
+                            <div class="text-white font-medium text-[9px] flex items-center justify-center gap-1.5 bg-black/20 px-2 py-1 rounded-lg shadow-inner w-full whitespace-nowrap overflow-hidden border border-black/10">
+                              <i class="fas fa-check-circle text-white text-[10px]"></i><span class="truncate" x-text="formatStampTime(group.steps.truck.actualDateObj, group.steps.truck.actualTime)"></span>
+                            </div>
+                            <div class="text-[8px] text-white/90 truncate w-full mt-0.5 font-medium" :title="group.steps.truck.actionUser" x-text="group.steps.truck.actionUser !== '-' ? group.steps.truck.actionUser : 'System'"></div>
+                          </div>
+                        </template>
+                      </div>
+                    </td>
+                    <td class="p-1.5 text-center align-middle relative w-32 group" :class="group.steps.load.status === 'done' ? 'bg-[#0aa66c]' : (group.steps.load.status === 'doing' ? 'bg-amber-50/50' : '')">
+                      <div class="w-full h-full min-h-[70px] flex flex-col items-center justify-center relative">
+                        <button x-show="!isGuest && group.steps.load.status !== 'pending'" @click="checkShiftAndExecute(() => openUndoGroupModal(group.waves.map(w => w.rowKey), 'load'))" class="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-700 bg-white/90 rounded w-4 h-4 flex items-center justify-center transition-opacity z-10 shadow-sm border border-rose-200" title="ย้อนสถานะจัดการโหลด"><i class="fas fa-undo text-[8px]"></i></button>
+                        <template x-if="group.steps.load.status === 'pending'">
+                          <div class="w-full px-1.5 flex flex-col items-center gap-1">
+                            <div class="text-[9px] font-medium text-slate-500" x-text="group.steps.load.slaTimeStr"></div>
+                            <button x-show="!isGuest && group.steps.truck.status === 'done'" @click="openGroupModal('start', group.waves.map(w => w.rowKey), 'load')" class="w-full bg-amber-500 text-white py-1.5 rounded-lg text-[9px] font-semibold hover:bg-amber-600 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-play"></i> เริ่มโหลด</button>
+                            <span x-show="isGuest || group.steps.truck.status !== 'done'" class="text-slate-400 text-[9px] font-medium"><i class="fas fa-clock mb-1 block"></i>รอโหลด</span>
+                          </div>
+                        </template>
+                        <template x-if="group.steps.load.status === 'doing'">
+                          <div class="w-full px-1.5 flex flex-col items-center gap-1">
+                            <div class="text-[9px] font-semibold text-blue-800" x-text="group.steps.load.slaTimeStr"></div>
+                            <button x-show="!isGuest" @click="quickFinishGroupLoad(group.waves.map(w => w.rowKey))" class="w-full bg-emerald-500 text-white py-1.5 rounded-lg text-[9px] font-semibold hover:bg-emerald-600 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-1.5 animate-pulse"><i class="fas fa-check-double"></i> โหลดเสร็จ</button>
+                            <div class="text-[8px] text-amber-700 font-semibold w-full truncate bg-white/80 rounded py-0.5 px-1 shadow-sm border border-amber-200 text-center" :title="group.steps.load.actionUser" x-text="group.steps.load.actionUser !== '-' ? group.steps.load.actionUser : 'System'"></div>
+                            <div x-show="group.steps.load.dockInfo" class="text-[8px] font-medium text-white bg-black/20 px-1.5 py-0.5 rounded border border-black/10 flex justify-center items-center gap-1"><i class="fas fa-door-open"></i><span x-text="group.steps.load.dockInfo"></span></div>
+                          </div>
+                        </template>
+                        <template x-if="group.steps.load.status === 'done'">
+                          <div class="w-full flex flex-col items-center justify-center p-1 gap-1">
+                            <div class="text-white/90 font-medium text-[9px] mb-0.5" x-text="group.steps.load.slaTimeStr"></div>
+                            <div class="text-white font-medium text-[9px] flex items-center justify-center gap-1.5 bg-black/20 px-2 py-1 rounded-lg shadow-inner w-full whitespace-nowrap overflow-hidden border border-black/10"><i class="fas fa-check-circle text-white text-[10px]"></i><span class="truncate" x-text="formatStampTime(group.steps.load.actualDateObj, group.steps.load.actualTime)"></span></div>
+                            <div class="text-[8px] text-white/90 truncate w-full mt-0.5 font-medium" :title="group.steps.load.actionUser" x-text="group.steps.load.actionUser !== '-' ? group.steps.load.actionUser : 'System'"></div>
+                            <div x-show="group.steps.load.dockInfo" class="mt-0.5 text-[8px] font-medium text-white bg-black/20 px-1.5 py-0.5 rounded border border-black/10 flex justify-center items-center gap-1"><i class="fas fa-door-open"></i><span x-text="group.steps.load.dockInfo"></span></div>
+                          </div>
+                        </template>
+                      </div>
+                    </td>
+                    <td class="p-1.5 border-l border-slate-200 text-center align-middle bg-white">
+                      <button x-show="!isGuest" @click="checkShiftAndExecute(() => openEditModal(group.waves.map(w => w.rowKey)))" class="w-6 h-6 mx-auto flex items-center justify-center rounded hover:bg-amber-100 text-slate-500 hover:text-amber-600 transition-colors" title="แก้ไขข้อมูลรถและเวลาโหลด"><i class="fas fa-pen text-[10px]"></i></button>
+                    </td>
+                  </tr>
                 </template>
-              </div>
-
-              <div class="flex items-center gap-2 mb-4 bg-white p-2 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-                <button @click="transporterActiveFilter = 'all'" :class="transporterActiveFilter === 'all' ? 'bg-slate-800 text-white shadow-md' : 'text-slate-500 hover:bg-slate-50'" class="px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap">ทั้งหมด</button>
-                <button @click="transporterActiveFilter = 'pending_truck'" :class="transporterActiveFilter === 'pending_truck' ? 'bg-slate-200 text-slate-700 shadow-sm border-slate-300' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-truck text-slate-400 mr-1"></i>รอรถเข้า</button>
-                <button @click="transporterActiveFilter = 'ready_load'" :class="transporterActiveFilter === 'ready_load' ? 'bg-amber-100 text-amber-700 shadow-sm border-amber-200' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-box text-amber-500 mr-1"></i>ของพร้อม/รอโหลด</button>
-                <button @click="transporterActiveFilter = 'wait_load'" :class="transporterActiveFilter === 'wait_load' ? 'bg-blue-100 text-blue-700 shadow-sm border-blue-200' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-truck-loading text-blue-500 mr-1"></i>รถเทียบท่า/รอโหลด</button>
-                <button @click="transporterActiveFilter = 'loading'" :class="transporterActiveFilter === 'loading' ? 'bg-emerald-100 text-emerald-700 shadow-sm border-emerald-200' : 'text-slate-500 hover:bg-slate-50 border-transparent'" class="border px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap"><i class="fas fa-spinner fa-spin text-emerald-500 mr-1"></i>กำลังโหลด</button>
-              </div>
-
-              <div x-show="computedFilteredGroupedTransporterWaves.length === 0" class="text-center py-20 bg-white rounded-xl border border-slate-200 shadow-sm mt-2">
-                <i class="fas fa-truck-slash text-4xl text-slate-300 mb-3 block"></i><p class="text-xs font-semibold text-slate-400">ไม่พบข้อมูลรถขนส่งในสถานะที่เลือก</p>
-              </div>
-
-              <div x-show="computedFilteredGroupedTransporterWaves.length > 0" class="w-full overflow-x-auto overflow-y-auto max-h-[75vh] custom-scrollbar bg-white shadow-sm border border-slate-300 mt-2 rounded-xl">
-                <table class="w-full border-collapse text-left whitespace-nowrap min-w-[1400px] ops-table">
-                  <thead class="bg-slate-100 text-slate-600 text-[10px] text-center border-b-2 border-slate-300 shadow-sm sticky top-0 z-10 font-semibold">
-                    <tr>
-                      <th class="p-2 border-r border-slate-300 w-24">แผนวันที่หยิบ</th>
-                      <th class="p-2 border-r border-slate-300 w-28">แผนเวลาโหลด</th>
-                      <th class="p-2 border-r border-slate-300 w-16 text-blue-600">Trip</th>
-                      <th class="p-2 border-r border-slate-300 w-16">Owner</th>
-                      <th class="p-2 border-r border-slate-300 w-28">ขนส่ง (Transporter)</th>
-                      <th class="p-2 border-r border-slate-300 w-20">ประเภทรถ</th>
-                      <th class="p-2 border-r border-slate-300 w-24">ทะเบียนรถ</th>
-                      <th class="p-2 border-r border-slate-300 w-24">Booking No.</th>
-                      <th class="p-2 border-r border-slate-300 w-20">ประเภท</th>
-                      <th class="p-2 border-r border-slate-300 w-40">รายการWave</th>
-                      <th class="p-2 border-r border-slate-300 w-24 text-slate-500"><i class="fas fa-history"></i> ประวัติแก้ไขเวลา</th>
-                      <th class="p-2 border-r border-slate-300 w-24">1. หยิบรวม</th>
-                      <th class="p-2 border-r border-slate-300 w-24">2. QC รวม</th>
-                      <th class="p-2 border-r border-slate-300 w-28 text-blue-600 font-bold">3. รับรถเข้า</th>
-                      <th class="p-2 w-32 text-amber-600 font-bold">4. จัดการโหลด</th>
-                      <th class="p-2 w-10 text-slate-400"><i class="fas fa-cog"></i></th>
-                    </tr>
-                  </thead>
-                  <tbody class="text-[11px] text-slate-700 font-medium">
-                    <template x-for="(group, index) in computedFilteredGroupedTransporterWaves.slice(0, transporterLimit)" :key="group.displayId">
-                      <tr class="border-b border-slate-200 transition-colors hover:bg-blue-50/70" :class="(getDockAlert(group) && getDockAlert(group).level === 'red') ? 'bg-rose-50/40 border-l-4 border-l-rose-500' : ((getDockAlert(group) && getDockAlert(group).level === 'amber') ? 'bg-amber-50/30 border-l-4 border-l-amber-400' : ((isTruckAlert(group) && group.steps.truck.status === 'pending') ? 'bg-rose-50/20 border-l-4 border-l-rose-300' : (index % 2 === 0 ? 'bg-white' : 'bg-slate-50')))">
-                        <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-500" x-text="group.waves[0].pickDateDisplay"></td>
-                        <td class="p-2 border-r border-slate-200 text-center font-bold bg-slate-50/50">
-                          <div class="text-blue-700 text-xs" x-text="group.waves[0].targetTimeStr.split('|')[1] ? group.waves[0].targetTimeStr.split('|')[1].trim() : group.waves[0].targetTimeStr"></div>
-                          <div class="text-slate-600 text-xs mt-0.5" x-text="group.waves[0].targetTimeStr.split('|')[0] ? group.waves[0].targetTimeStr.split('|')[0].trim() : ''"></div>
-                        </td>
-                        <td class="p-2 border-r border-slate-200 text-center font-bold text-blue-600 bg-blue-50/30 text-base" x-text="group.waves[0].tripNo"></td>
-                        <td class="p-0 border-r border-slate-200 text-center font-bold" :class="group.waves[0].ownerGroup === 'DM02' ? 'bg-emerald-100 text-emerald-800' : (group.waves[0].ownerGroup === 'DP02' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600')">
-                          <div class="w-full h-full min-h-[50px] flex items-center justify-center text-[10px]" x-text="group.waves[0].ownerGroup"></div>
-                        </td>
-                        <td class="p-2 border-r border-slate-200 text-center font-bold text-slate-800" x-text="group.transporter"></td>
-                        <td class="p-2 border-r border-slate-200 text-center">
-                          <span class="bg-slate-800 text-white px-2 py-1 rounded text-[9px] font-bold tracking-widest shadow-sm" x-text="group.vehicleType"></span>
-                          <div x-show="isTruckAlert(group) && group.steps.truck.status !== 'done'" class="mt-1 text-[8px] font-bold text-rose-500 bg-rose-100 rounded px-1 py-0.5 animate-pulse"><i class="fas fa-exclamation-triangle"></i> LATE</div>
-                          <template x-if="getDockAlert(group)">
-                            <div class="mt-1 text-[9px] font-extrabold rounded-md px-1.5 py-1 animate-pulse leading-tight shadow-md ring-1 flex items-center gap-1 justify-center" :class="getDockAlert(group).level === 'red' ? 'text-white bg-rose-600 ring-rose-300' : 'text-white bg-amber-500 ring-amber-300'"><i class="fas fa-triangle-exclamation"></i> <span x-text="getDockAlert(group).text"></span></div>
-                          </template>
-                        </td>
-                        <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-700" x-text="group.waves[0].steps[5].licensePlate || '-'"></td>
-                        <td class="p-2 border-r border-slate-200 text-center font-medium text-slate-600" x-text="group.bookingNo"></td>
-                        <td class="p-2 border-r border-slate-200 text-center" :class="(group.waves[0].orderType && group.waves[0].orderType !== '-') ? 'text-rose-600 font-semibold' : 'text-slate-600'" x-text="(group.waves[0].orderType && group.waves[0].orderType !== '-') ? group.waves[0].orderType : 'Normal'"></td>
-                        <td class="p-2 border-r border-slate-200 text-center">
-                          <div class="flex flex-wrap gap-1 justify-center max-h-[56px] overflow-y-auto custom-scrollbar px-1">
-                            <template x-for="waveId in group.ids" :key="waveId"><span class="bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded text-[8px] font-semibold shadow-sm cursor-pointer hover:bg-blue-100 transition-colors" @click="scrollToWave(waveId)" x-text="standardizeWaveId(waveId)"></span></template>
-                          </div>
-                        </td>
-                        <td class="p-1 border-r border-slate-200 text-center align-middle bg-slate-50/50">
-                          <template x-if="group.timeChangeCount === 0"><span class="text-[10px] text-slate-300 font-medium">-</span></template>
-                          <template x-if="group.timeChangeCount > 0">
-                            <div class="flex flex-col items-center justify-center gap-1">
-                              <span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[9px] font-bold border border-amber-200 shadow-sm flex items-center gap-1"><i class="fas fa-history"></i> เลื่อน<span x-text="group.timeChangeCount"></span>ครั้ง</span><span class="text-[7px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">อัปเดตโดยขนส่ง</span>
-                            </div>
-                          </template>
-                        </td>
-                        <template x-for="stepKey in ['pick', 'qc']" :key="stepKey">
-                          <td class="p-0 border-r border-slate-200 text-center align-top relative group" :class="group.steps[stepKey].status === 'done' ? 'bg-[#0aa66c]' : (group.steps[stepKey].status === 'doing' ? 'bg-blue-50/40' : '')">
-                            <div class="w-full h-full min-h-[70px] flex flex-col items-center justify-center p-1.5 relative">
-                              <template x-if="group.steps[stepKey].status === 'pending'">
-                                <div class="w-full flex flex-col items-center gap-0.5">
-                                  <div class="text-[9px] font-medium text-slate-500" x-text="group.steps[stepKey].slaTimeStr"></div>
-                                  <span class="text-slate-400 text-[10px] font-medium"><i class="fas fa-clock mb-1 block"></i>รอทำ</span>
-                                </div>
-                              </template>
-                              <template x-if="group.steps[stepKey].status === 'doing'">
-                                <div class="w-full flex flex-col items-center gap-0.5">
-                                  <div class="text-[9px] font-semibold text-blue-800" x-text="group.steps[stepKey].slaTimeStr"></div>
-                                  <span class="text-blue-600 text-[10px] font-bold animate-pulse"><i class="fas fa-spinner fa-spin mb-1 block"></i>กำลังทำ</span>
-                                </div>
-                              </template>
-                              <template x-if="group.steps[stepKey].status === 'done'">
-                                <div class="w-full h-full flex flex-col items-center justify-center relative p-1 gap-1">
-                                  <div class="text-white/90 font-medium text-[9px] mb-0.5" x-text="group.steps[stepKey].slaTimeStr"></div>
-                                  <div class="text-white font-medium text-[9px] flex items-center justify-center gap-1.5 bg-black/20 px-2 py-1 rounded-lg shadow-inner w-full whitespace-nowrap overflow-hidden border border-black/10">
-                                    <i class="fas fa-check-circle text-white text-[10px]"></i>
-                                    <span class="truncate" x-text="formatStampTime(group.steps[stepKey].actualDateObj, group.steps[stepKey].actualTime)"></span>
-                                  </div>
-                                  <div class="text-[8px] text-white/90 truncate w-full mt-0.5 font-bold uppercase tracking-widest">เสร็จสิ้น</div>
-                                </div>
-                              </template>
-                            </div>
-                          </td>
-                        </template>
-                        <td class="p-1.5 border-r border-slate-200 text-center align-middle relative w-28 group" :class="group.steps.truck.status === 'done' ? 'bg-[#0aa66c]' : ''">
-                          <div class="w-full h-full min-h-[70px] flex flex-col items-center justify-center relative">
-                            <button x-show="!isGuest && group.steps.truck.status !== 'pending' && group.steps.load.status !== 'done'" @click="checkShiftAndExecute(() => openUndoGroupModal(group.waves.map(w => w.rowKey), 'truck'))" class="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-700 bg-white/90 rounded w-4 h-4 flex items-center justify-center transition-opacity z-10 shadow-sm border border-rose-200" title="ย้อนสถานะรับรถเข้า"><i class="fas fa-undo text-[8px]"></i></button>
-                            <template x-if="group.steps.truck.status !== 'done'">
-                              <div class="w-full px-1.5 flex flex-col items-center gap-1">
-                                <div class="text-[9px] font-medium text-slate-500" x-text="group.steps.truck.slaTimeStr"></div>
-                                <button x-show="!isGuest" @click="quickFinishGroupTruck(group.waves.map(w => w.rowKey))" class="w-full bg-white border py-1.5 rounded-lg text-[9px] font-semibold hover:bg-blue-50 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-1.5" :class="group.steps.truck.status === 'doing' ? 'text-amber-600 border-amber-300' : 'text-blue-600 border-blue-300'">
-                                  <i class="fas fa-truck-loading"></i><span x-text="group.steps.truck.status === 'doing' ? 'เช็คอินรถ (ต่อ)' : 'เช็คอินรถ'"></span>
-                                </button>
-                              </div>
-                            </template>
-                            <template x-if="group.steps.truck.status === 'done'">
-                              <div class="w-full flex flex-col items-center justify-center p-1 gap-1">
-                                <div class="text-white/90 font-medium text-[9px] mb-0.5" x-text="group.steps.truck.slaTimeStr"></div>
-                                <div class="text-white font-medium text-[9px] flex items-center justify-center gap-1.5 bg-black/20 px-2 py-1 rounded-lg shadow-inner w-full whitespace-nowrap overflow-hidden border border-black/10">
-                                  <i class="fas fa-check-circle text-white text-[10px]"></i><span class="truncate" x-text="formatStampTime(group.steps.truck.actualDateObj, group.steps.truck.actualTime)"></span>
-                                </div>
-                                <div class="text-[8px] text-white/90 truncate w-full mt-0.5 font-medium" :title="group.steps.truck.actionUser" x-text="group.steps.truck.actionUser !== '-' ? group.steps.truck.actionUser : 'System'"></div>
-                              </div>
-                            </template>
-                          </div>
-                        </td>
-                        <td class="p-1.5 text-center align-middle relative w-32 group" :class="group.steps.load.status === 'done' ? 'bg-[#0aa66c]' : (group.steps.load.status === 'doing' ? 'bg-amber-50/50' : '')">
-                          <div class="w-full h-full min-h-[70px] flex flex-col items-center justify-center relative">
-                            <button x-show="!isGuest && group.steps.load.status !== 'pending'" @click="checkShiftAndExecute(() => openUndoGroupModal(group.waves.map(w => w.rowKey), 'load'))" class="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-700 bg-white/90 rounded w-4 h-4 flex items-center justify-center transition-opacity z-10 shadow-sm border border-rose-200" title="ย้อนสถานะจัดการโหลด"><i class="fas fa-undo text-[8px]"></i></button>
-                            <template x-if="group.steps.load.status === 'pending'">
-                              <div class="w-full px-1.5 flex flex-col items-center gap-1">
-                                <div class="text-[9px] font-medium text-slate-500" x-text="group.steps.load.slaTimeStr"></div>
-                                <button x-show="!isGuest && group.steps.truck.status === 'done'" @click="openGroupModal('start', group.waves.map(w => w.rowKey), 'load')" class="w-full bg-amber-500 text-white py-1.5 rounded-lg text-[9px] font-semibold hover:bg-amber-600 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-play"></i> เริ่มโหลด</button>
-                                <span x-show="isGuest || group.steps.truck.status !== 'done'" class="text-slate-400 text-[9px] font-medium"><i class="fas fa-clock mb-1 block"></i>รอโหลด</span>
-                              </div>
-                            </template>
-                            <template x-if="group.steps.load.status === 'doing'">
-                              <div class="w-full px-1.5 flex flex-col items-center gap-1">
-                                <div class="text-[9px] font-semibold text-blue-800" x-text="group.steps.load.slaTimeStr"></div>
-                                <button x-show="!isGuest" @click="quickFinishGroupLoad(group.waves.map(w => w.rowKey))" class="w-full bg-emerald-500 text-white py-1.5 rounded-lg text-[9px] font-semibold hover:bg-emerald-600 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-1.5 animate-pulse"><i class="fas fa-check-double"></i> โหลดเสร็จ</button>
-                                <div class="text-[8px] text-amber-700 font-semibold w-full truncate bg-white/80 rounded py-0.5 px-1 shadow-sm border border-amber-200 text-center" :title="group.steps.load.actionUser" x-text="group.steps.load.actionUser !== '-' ? group.steps.load.actionUser : 'System'"></div>
-                                <div x-show="group.steps.load.dockInfo" class="text-[8px] font-medium text-white bg-black/20 px-1.5 py-0.5 rounded border border-black/10 flex justify-center items-center gap-1"><i class="fas fa-door-open"></i><span x-text="group.steps.load.dockInfo"></span></div>
-                              </div>
-                            </template>
-                            <template x-if="group.steps.load.status === 'done'">
-                              <div class="w-full flex flex-col items-center justify-center p-1 gap-1">
-                                <div class="text-white/90 font-medium text-[9px] mb-0.5" x-text="group.steps.load.slaTimeStr"></div>
-                                <div class="text-white font-medium text-[9px] flex items-center justify-center gap-1.5 bg-black/20 px-2 py-1 rounded-lg shadow-inner w-full whitespace-nowrap overflow-hidden border border-black/10"><i class="fas fa-check-circle text-white text-[10px]"></i><span class="truncate" x-text="formatStampTime(group.steps.load.actualDateObj, group.steps.load.actualTime)"></span></div>
-                                <div class="text-[8px] text-white/90 truncate w-full mt-0.5 font-medium" :title="group.steps.load.actionUser" x-text="group.steps.load.actionUser !== '-' ? group.steps.load.actionUser : 'System'"></div>
-                                <div x-show="group.steps.load.dockInfo" class="mt-0.5 text-[8px] font-medium text-white bg-black/20 px-1.5 py-0.5 rounded border border-black/10 flex justify-center items-center gap-1"><i class="fas fa-door-open"></i><span x-text="group.steps.load.dockInfo"></span></div>
-                              </div>
-                            </template>
-                          </div>
-                        </td>
-                        <td class="p-1.5 border-l border-slate-200 text-center align-middle bg-white">
-                          <button x-show="!isGuest" @click="checkShiftAndExecute(() => openEditModal(group.waves.map(w => w.rowKey)))" class="w-6 h-6 mx-auto flex items-center justify-center rounded hover:bg-amber-100 text-slate-500 hover:text-amber-600 transition-colors" title="แก้ไขข้อมูลรถและเวลาโหลด"><i class="fas fa-pen text-[10px]"></i></button>
-                        </td>
-                      </tr>
-                    </template>
-                  </tbody>
-                </table>
-                <div x-show="computedFilteredGroupedTransporterWaves.length > transporterLimit" class="flex justify-center py-3 bg-slate-50 border-t border-slate-200 rounded-b-xl mt-[-10px]">
-                  <button @click="transporterLimit += 30" class="text-[10px] font-semibold text-blue-600 hover:underline uppercase tracking-widest">แสดงเพิ่ม +30 รายการ <i class="fas fa-chevron-down ml-1"></i></button>
-                </div>
-              </div>
-            </div>
-            <div x-show="!isLoading && filterTab === 'done'" x-cloak class="w-full bg-white border border-slate-200 rounded-xl shadow-sm p-5 mt-2 mb-16">
-              <div class="flex justify-between items-center mb-4">
-                <h3 class="font-bold text-slate-700 text-sm"><i class="fas fa-check-circle text-emerald-500 mr-1.5"></i> สรุปงานรถเข้าและโหลดเสร็จสิ้นแล้ว</h3>
-                <button @click="exportToExcel('transporterDoneTable', 'Transporter_Completed_Waves')" class="bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100 px-4 py-1.5 rounded-md text-[10px] font-semibold shadow-sm transition-colors flex items-center gap-1.5 uppercase tracking-wide"><i class="fas fa-file-excel"></i> Export Excel</button>
-              </div>
-              <div class="overflow-x-auto border border-slate-200 rounded-lg relative">
-                <table id="transporterDoneTable" class="w-full text-left border-collapse whitespace-nowrap min-w-[1200px] table-fixed">
-                  <thead class="bg-slate-100 text-slate-600 text-[10px] uppercase font-semibold border-b border-slate-300 sticky top-0 z-10 shadow-sm text-center">
-                    <tr>
-                      <th class="p-2 border-r border-slate-200" style="width: 100px">แผนวันที่/เวลา</th>
-                      <th class="p-2 border-r border-slate-200 text-blue-700 bg-blue-50/50" style="width: 130px">Booking No.</th>
-                      <th class="p-2 border-r border-slate-200" style="width: 80px">Owner</th>
-                      <th class="p-2 border-r border-slate-200" style="width: 150px">ขนส่ง (Transporter)</th>
-                      <th class="p-2 border-r border-slate-200" style="width: 120px">ประเภท/ทะเบียน</th>
-                      <th class="p-2 border-r border-slate-200" style="width: 200px; min-width: 200px; max-width: 200px">รายการ Wave</th>
-                      <th class="p-2 border-r border-slate-200 text-blue-600" style="width: 85px">1. หยิบรวม</th>
-                      <th class="p-2 border-r border-slate-200 text-blue-600" style="width: 85px">2. QC รวม</th>
-                      <th class="p-2 border-r border-slate-200 text-blue-600" style="width: 85px">3. รับรถเข้า</th>
-                      <th class="p-2 text-blue-600" style="width: 85px">4. โหลดเสร็จ</th>
-                    </tr>
-                  </thead>
-                  <tbody class="text-[11px] text-slate-700 font-medium">
-                    <tr x-show="computedFilteredGroupedTransporterWaves.length === 0"><td colspan="10" class="text-center py-10 text-slate-400 font-medium bg-slate-50">ไม่มีข้อมูลรถที่เสร็จสิ้น</td></tr>
-                    <template x-for="(group, index) in computedFilteredGroupedTransporterWaves.slice(0, transporterLimit)" :key="group.displayId">
-                      <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                        <td class="p-2 border-r border-slate-200 text-center">
-                          <div class="font-semibold text-slate-600" x-text="group.waves[0].pickDateDisplay"></div>
-                          <div class="text-blue-600 text-[10px] font-bold" x-text="group.waves[0].targetTimeStr.split('|')[1] ? group.waves[0].targetTimeStr.split('|')[1].trim() : group.waves[0].targetTimeStr"></div>
-                        </td>
-                        <td class="p-2 border-r border-slate-200 text-center font-bold text-blue-700 bg-blue-50/30 text-sm" x-text="group.bookingNo"></td>
-                        <td class="p-2 border-r border-slate-200 text-center font-medium" x-text="group.waves[0].ownerGroup"></td>
-                        <td class="p-2 border-r border-slate-200 text-center font-bold text-slate-800" x-text="group.transporter"></td>
-                        <td class="p-2 border-r border-slate-200 text-center align-middle">
-                          <div class="flex flex-col items-center justify-center gap-1">
-                            <span x-show="group.vehicleType && group.vehicleType !== '-'"
-                              class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide bg-slate-100 text-slate-700 border border-slate-300"
-                              x-text="group.vehicleType"></span>
-                            <span x-show="!group.vehicleType || group.vehicleType === '-'" class="text-slate-400 text-[10px]">-</span>
-
-                            <template x-if="getDockAlert(group)">
-                              <span :title="getDockAlert(group).text"
-                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold border cursor-help whitespace-nowrap"
-                                :class="getDockAlert(group).level === 'red' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'">
-                                <span class="w-1.5 h-1.5 rounded-full" :class="getDockAlert(group).level === 'red' ? 'bg-rose-500' : 'bg-amber-500'"></span>
-                                <span x-text="getDockAlert(group).shortText || getDockAlert(group).text"></span>
-                              </span>
-                            </template>
-
-                            <span x-show="!getDockAlert(group) && isTruckAlert(group) && group.steps.truck.status !== 'done'"
-                              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap">
-                              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> LATE
-                            </span>
-                          </div>
-                        </td>
-                        <td class="p-1 border-r border-slate-200 align-top" style="width: 200px; min-width: 200px; max-width: 200px">
-                          <div class="grid grid-cols-3 gap-1 p-1 max-h-[85px] overflow-y-auto custom-scrollbar">
-                            <template x-for="waveId in group.ids" :key="waveId"><span class="bg-slate-100 text-slate-500 border border-slate-200 px-1 py-0.5 rounded-[4px] text-[8px] font-semibold shadow-xs text-center truncate" x-text="standardizeWaveId(waveId)"></span></template>
-                          </div>
-                        </td>
-                        <template x-for="stepKey in ['pick', 'qc', 'truck', 'load']" :key="stepKey">
-                          <td class="p-1.5 border-r border-slate-200 text-center align-middle">
-                            <div class="flex flex-col items-center justify-center leading-tight">
-                              <span class="text-[8px] font-medium text-slate-400 tracking-wider" x-text="group.steps[stepKey].actualDateObj && group.steps[stepKey].actualDateObj.getFullYear() > 2000 ? group.steps[stepKey].actualDateObj.toLocaleDateString('th-TH', {day:'numeric', month:'short'}) : '-'"></span>
-                              <span class="text-[11px] font-bold my-0.5 text-slate-700" x-text="group.steps[stepKey].actualTime"></span>
-                              <div class="mt-0.5 bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-medium truncate max-w-[70px]" :title="group.steps[stepKey].actionUser" x-text="group.steps[stepKey].actionUser !== '-' ? group.steps[stepKey].actionUser : 'System'"></div>
-                            </div>
-                          </td>
-                        </template>
-                      </tr>
-                    </template>
-                  </tbody>
-                </table>
-              </div>
-              <div x-show="computedFilteredGroupedTransporterWaves.length > transporterLimit" class="flex justify-center py-3 bg-slate-50 border-x border-b border-slate-200 rounded-b-xl">
-                <button @click="transporterLimit += 30" class="text-[10px] font-semibold text-blue-600 hover:underline uppercase tracking-widest">แสดงเพิ่ม +30 รายการ <i class="fas fa-chevron-down ml-1"></i></button>
-              </div>
+              </tbody>
+            </table>
+            <div x-show="computedFilteredGroupedTransporterWaves.length > transporterLimit" class="flex justify-center py-3 bg-slate-50 border-t border-slate-200 rounded-b-xl mt-[-10px]">
+              <button @click="transporterLimit += 30" class="text-[10px] font-semibold text-blue-600 hover:underline uppercase tracking-widest">แสดงเพิ่ม +30 รายการ <i class="fas fa-chevron-down ml-1"></i></button>
             </div>
           </div>
         </div>
-        <!-- 📊 Executive Dashboard View -->
+        <div x-show="!isLoading && filterTab === 'done'" x-cloak class="w-full bg-white border border-slate-200 rounded-xl shadow-sm p-5 mt-2 mb-16">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-slate-700 text-sm"><i class="fas fa-check-circle text-emerald-500 mr-1.5"></i> สรุปงานรถเข้าและโหลดเสร็จสิ้นแล้ว</h3>
+            <button @click="exportToExcel('transporterDoneTable', 'Transporter_Completed_Waves')" class="bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100 px-4 py-1.5 rounded-md text-[10px] font-semibold shadow-sm transition-colors flex items-center gap-1.5 uppercase tracking-wide"><i class="fas fa-file-excel"></i> Export Excel</button>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-lg relative">
+            <table id="transporterDoneTable" class="w-full text-left border-collapse whitespace-nowrap min-w-[1200px] table-fixed">
+              <thead class="bg-slate-100 text-slate-600 text-[10px] uppercase font-semibold border-b border-slate-300 sticky top-0 z-10 shadow-sm text-center">
+                <tr>
+                  <th class="p-2 border-r border-slate-200" style="width: 100px">แผนวันที่/เวลา</th>
+                  <th class="p-2 border-r border-slate-200 text-blue-700 bg-blue-50/50" style="width: 130px">Booking No.</th>
+                  <th class="p-2 border-r border-slate-200" style="width: 80px">Owner</th>
+                  <th class="p-2 border-r border-slate-200" style="width: 150px">ขนส่ง (Transporter)</th>
+                  <th class="p-2 border-r border-slate-200" style="width: 120px">ประเภท/ทะเบียน</th>
+                  <th class="p-2 border-r border-slate-200" style="width: 200px; min-width: 200px; max-width: 200px">รายการ Wave</th>
+                  <th class="p-2 border-r border-slate-200 text-blue-600" style="width: 85px">1. หยิบรวม</th>
+                  <th class="p-2 border-r border-slate-200 text-blue-600" style="width: 85px">2. QC รวม</th>
+                  <th class="p-2 border-r border-slate-200 text-blue-600" style="width: 85px">3. รับรถเข้า</th>
+                  <th class="p-2 text-blue-600" style="width: 85px">4. โหลดเสร็จ</th>
+                </tr>
+              </thead>
+              <tbody class="text-[11px] text-slate-700 font-medium">
+                <tr x-show="computedFilteredGroupedTransporterWaves.length === 0"><td colspan="10" class="text-center py-10 text-slate-400 font-medium bg-slate-50">ไม่มีข้อมูลรถที่เสร็จสิ้น</td></tr>
+                <template x-for="(group, index) in computedFilteredGroupedTransporterWaves.slice(0, transporterLimit)" :key="group.displayId">
+                  <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                    <td class="p-2 border-r border-slate-200 text-center">
+                      <div class="font-semibold text-slate-600" x-text="group.waves[0].pickDateDisplay"></div>
+                      <div class="text-blue-600 text-[10px] font-bold" x-text="group.waves[0].targetTimeStr.split('|')[1] ? group.waves[0].targetTimeStr.split('|')[1].trim() : group.waves[0].targetTimeStr"></div>
+                    </td>
+                    <td class="p-2 border-r border-slate-200 text-center font-bold text-blue-700 bg-blue-50/30 text-sm" x-text="group.bookingNo"></td>
+                    <td class="p-2 border-r border-slate-200 text-center font-medium" x-text="group.waves[0].ownerGroup"></td>
+                    <td class="p-2 border-r border-slate-200 text-center font-bold text-slate-800" x-text="group.transporter"></td>
+                    <td class="p-2 border-r border-slate-200 text-center">
+                      <div class="font-bold text-slate-700" x-text="group.vehicleType"></div>
+                      <div class="text-[9px] text-slate-500" x-text="group.waves[0].steps[5].licensePlate || '-'"></div>
+                    </td>
+                    <td class="p-1 border-r border-slate-200 align-top" style="width: 200px; min-width: 200px; max-width: 200px">
+                      <div class="grid grid-cols-3 gap-1 p-1 max-h-[85px] overflow-y-auto custom-scrollbar">
+                        <template x-for="waveId in group.ids" :key="waveId"><span class="bg-slate-100 text-slate-500 border border-slate-200 px-1 py-0.5 rounded-[4px] text-[8px] font-semibold shadow-xs text-center truncate" x-text="standardizeWaveId(waveId)"></span></template>
+                      </div>
+                    </td>
+                    <template x-for="stepKey in ['pick', 'qc', 'truck', 'load']" :key="stepKey">
+                      <td class="p-1.5 border-r border-slate-200 text-center align-middle">
+                        <div class="flex flex-col items-center justify-center leading-tight">
+                          <span class="text-[8px] font-medium text-slate-400 tracking-wider" x-text="group.steps[stepKey].actualDateObj && group.steps[stepKey].actualDateObj.getFullYear() > 2000 ? group.steps[stepKey].actualDateObj.toLocaleDateString('th-TH', {day:'numeric', month:'short'}) : '-'"></span>
+                          <span class="text-[11px] font-bold my-0.5 text-slate-700" x-text="group.steps[stepKey].actualTime"></span>
+                          <div class="mt-0.5 bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded text-[8px] font-medium truncate max-w-[70px]" :title="group.steps[stepKey].actionUser" x-text="group.steps[stepKey].actionUser !== '-' ? group.steps[stepKey].actionUser : 'System'"></div>
+                        </div>
+                      </td>
+                    </template>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div x-show="computedFilteredGroupedTransporterWaves.length > transporterLimit" class="flex justify-center py-3 bg-slate-50 border-x border-b border-slate-200 rounded-b-xl">
+            <button @click="transporterLimit += 30" class="text-[10px] font-semibold text-blue-600 hover:underline uppercase tracking-widest">แสดงเพิ่ม +30 รายการ <i class="fas fa-chevron-down ml-1"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 📊 Executive Dashboard View -->
     <div x-show="currentView === 'dashboard' || currentView === 'exec'" x-cloak
       class="flex-1 flex flex-col p-6 gap-6 bg-slate-100 overflow-y-auto pb-32 custom-scrollbar"
       id="dashboardScrollArea">
@@ -1779,6 +1778,7 @@
         </div>
       </div>
     </div>
+
     <!-- 📦 Integrated Pro-Scanner View -->
     <div x-show="currentView === 'combineWeb'" x-data="{ 
           iframeLoading: true, 
@@ -2087,15 +2087,14 @@
       </div>
     </div>
   </main>
-  
   <script>
     function standardizeWaveId(id) {
-  if (!id) return '';
-  // 1. ดึงมาเฉพาะตัวเลข และตัดเลข 0 ข้างหน้าออกก่อนเพื่อรีเซ็ตค่า
-  const num = String(id).replace(/[^0-9]/g, '').replace(/^0+/, '');
-  // 2. เติม 0 กลับเข้าไปด้านหน้าให้ครบ 10 หลักพอดี
-  return (num === '' ? '0' : num).padStart(10, '0');
-}
+      if (!id) return '';
+      // 1. ดึงมาเฉพาะตัวเลข และตัดเลข 0 ข้างหน้าออกก่อนเพื่อรีเซ็ตค่า
+      const num = String(id).replace(/[^0-9]/g, '').replace(/^0+/, '');
+      // 2. เติม 0 กลับเข้าไปด้านหน้าให้ครบ 10 หลักพอดี
+      return (num === '' ? '0' : num).padStart(10, '0');
+    }
 
     function parseDateStrGlob(d, t) {
       let dateObj = null;
@@ -2345,10 +2344,10 @@
           fetch('/api/settings').then((res) => res.json()).then((data) => {
             if (data) {
               if (data.beans) { this.settings.beans = data.beans; localStorage.setItem('dc_settings_beans', JSON.stringify(data.beans)); }
-if (data.maxLimits) { this.settings.maxLimits = data.maxLimits; localStorage.setItem('dc_settings_maxLimits', JSON.stringify(data.maxLimits)); }
-if (data.slas) { this.settings.slas = data.slas; localStorage.setItem('dc_settings_slas', JSON.stringify(data.slas)); }
-if (data.penaltyRate !== undefined) { this.settings.penaltyRate = data.penaltyRate; localStorage.setItem('dc_settings_penalty', JSON.stringify(data.penaltyRate)); }
-if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_settings_shifts', JSON.stringify(data.shifts)); }
+              if (data.maxLimits) { this.settings.maxLimits = data.maxLimits; localStorage.setItem('dc_settings_maxLimits', JSON.stringify(data.maxLimits)); }
+              if (data.slas) { this.settings.slas = data.slas; localStorage.setItem('dc_settings_slas', JSON.stringify(data.slas)); }
+              if (data.penaltyRate !== undefined) { this.settings.penaltyRate = data.penaltyRate; localStorage.setItem('dc_settings_penalty', JSON.stringify(data.penaltyRate)); }
+              if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_settings_shifts', JSON.stringify(data.shifts)); }
             }
           }).catch(() => {});
 
@@ -2377,7 +2376,7 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
                 this.now = new Date();
                 this.fetchDataFromDB(true);
                 const now = Date.now();
-                if (this.currentView === 'logs' || now - this.lastLogsFetchAt > 1800000) this.fetchLogsFromDB(); // เดิม 30 วิ -> 30 นาที (ลดโหลด แต่ยังรีเฟรชทันทีถ้ากำลังเปิดแท็บ Logs)
+                if (this.currentView === 'logs' || now - this.lastLogsFetchAt > 1800000) this.fetchLogsFromDB();
                 if (now - this.lastMetaFetchAt > 60000) { this.checkAppVersion(); this.fetchLast204Time(); this.lastMetaFetchAt = now; }
               }
             }, 15000);
@@ -2458,25 +2457,17 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
         getDisplayTotalPieces(wave) {
           if (!wave) return 0;
           const wmsStatus = String(wave.wmsStatus || '').toUpperCase();
-          
           if (wmsStatus.includes('SHIP COMPLETED') || wmsStatus.includes('PICK COMPLETED')) return 0;
-          
           let totalQ = this.parseNumericQty(wave.wmsTotalQty);
           let allocQ = this.parseNumericQty(wave.wmsAllocatedQty);
           let fallbackQ = this.parseNumericQty(wave.totalPieces);
-          
-          // 🟢 สำคัญ: ถ้า WMS Total Qty เป็น 0 ให้ดึง Total Pieces (Fallback) มาใช้แทนชั่วคราว ป้องกันเลข 0
           if (totalQ === 0 && fallbackQ > 0) totalQ = fallbackQ;
-          
-          // 🟢 ถ้าสถานะเพิ่งสร้าง (WAVE CREATED) ให้โชว์ยอด Total Qty ทันที
           if (wmsStatus.includes('WAVE CREATED') || wmsStatus.includes('NEW') || wmsStatus.includes('CREATED') || wmsStatus === '') {
-             return totalQ > 0 ? totalQ : fallbackQ;
+            return totalQ > 0 ? totalQ : fallbackQ;
           }
-          
           if (wmsStatus.includes('ALLOCATED') || wmsStatus.includes('PICKING')) {
-             return allocQ > 0 ? allocQ : (totalQ > 0 ? totalQ : fallbackQ);
+            return allocQ > 0 ? allocQ : (totalQ > 0 ? totalQ : fallbackQ);
           }
-          
           return fallbackQ > 0 ? fallbackQ : (totalQ > 0 ? totalQ : 0);
         },
 
@@ -2514,7 +2505,7 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
         async fetchDataFromDB(isSilent = false) {
           if (this.isFetchingWaves) return;
           this.isFetchingWaves = true;
-          this.loadingProgress = 1; // เริ่มกระพริบที่ 1%
+          this.loadingProgress = 1;
 
           if (!isSilent && this.waves.length === 0) this.isLoading = true;
           let activeScrollArea = this.currentView === 'transporter' ? document.getElementById('transporterScrollArea') : document.getElementById('mainScrollArea');
@@ -2524,7 +2515,6 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
             const response = await fetch('/api/waves/live?t=' + Date.now());
             if (!response.ok) throw new Error('API Error');
 
-            // ดึงขนาดข้อมูลทั้งหมดเพื่อใช้คำนวณ %
             const contentLength = response.headers.get('content-length');
             const total = contentLength ? parseInt(contentLength, 10) : 0;
             let loaded = 0;
@@ -2532,7 +2522,6 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
             const reader = response.body.getReader();
             const chunks = [];
 
-            // วนลูปอ่านข้อมูลแบบ Stream (ก้อนต่อก้อน)
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
@@ -2542,15 +2531,13 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
                 if (total > 0) {
                   this.loadingProgress = Math.floor((loaded / total) * 100);
                 } else {
-                  // Fallback กรณีเซิร์ฟเวอร์ไม่ได้ส่ง Content-Length กลับมา
                   this.loadingProgress = Math.min(95, this.loadingProgress + Math.floor(Math.random() * 10));
                 }
               }
             }
 
-            this.loadingProgress = 100; // เต็ม 100%
+            this.loadingProgress = 100;
 
-            // ประกอบก้อนข้อมูล (Chunks) กลับมาเป็น JSON
             const blob = new Blob(chunks);
             const text = await blob.text();
             const data = JSON.parse(text);
@@ -2562,8 +2549,7 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
             if (!isSilent) Swal.fire({ title: 'เซิร์ฟเวอร์ขัดข้อง!', text: String(err), icon: 'error' });
           } finally {
             this.isFetchingWaves = false;
-            // โชว์เลข 100% ค้างไว้ 1 วินาทีก่อนให้ปุ่มกลับไปเป็นคำว่า Refresh
-            setTimeout(() => { this.loadingProgress = 0; }, 1000); 
+            setTimeout(() => { this.loadingProgress = 0; }, 1000);
           }
         },
 
@@ -2630,18 +2616,15 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
                 w.sortId = 'Sort' + String(sortCounter).padStart(2, '0');
                 sortCounter = sortCounter >= 8 ? 1 : sortCounter + 1;
               });
-              // 🟢 1. ระบบ Auto-Clear: กรองเก็บข้อมูลไว้เฉพาะ 7 วันล่าสุด (Rolling 7 Days)
               const cutoffDate = new Date();
-              cutoffDate.setDate(cutoffDate.getDate() - 6); // ถอยหลัง 6 วัน (รวมวันนี้ = 7 วันพอดี)
+              cutoffDate.setDate(cutoffDate.getDate() - 6);
               cutoffDate.setHours(0, 0, 0, 0);
 
               this.waves = this.waves.filter((w) => w.rawDate >= cutoffDate);
-              
-              // 🟢 2. อัปเดต Filter ขนส่ง
+
               this.uniqueTransporters = [...new Set(this.waves.map((w) => w.transporter))].sort();
               if (this.uniqueTransporters.length === 0) this.filterTransporters = [...this.uniqueTransporters];
-              
-              // 🟢 3. อัปเดตและเรียงลำดับ Filter วันที่ให้ถูกต้องตามปฏิทิน
+
               const uniqueDatesMap = {};
               this.waves.forEach(w => { uniqueDatesMap[w.pickDateDisplay] = w.rawDate.getTime(); });
               this.uniquePickDates = Object.keys(uniqueDatesMap).sort((a, b) => uniqueDatesMap[b] - uniqueDatesMap[a]);
@@ -2768,21 +2751,19 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
           const row = group.firstRow;
           const vBook = this.getVal(row, ['Vehicle_Booking_No']);
           const waveKey = group.rowKey || `${group.id}_${group.booking || vBook || '-'}`;
-         const serverWmsStatus = this.getVal(row, ['WMS_204_Status', 'WMS_Status']);
+          const serverWmsStatus = this.getVal(row, ['WMS_204_Status', 'WMS_Status']);
           const serverWmsAllocatedQty = this.getVal(row, ['WMS_204_Allocated_Qty', 'WMS_Allocated_Qty', 'Allocated_Qty']);
-          const serverWmsTotalQty = this.getVal(row, ['WMS_204_Total_Qty', 'WMS_Total_Qty', 'Total_Qty']); 
+          const serverWmsTotalQty = this.getVal(row, ['WMS_204_Total_Qty', 'WMS_Total_Qty', 'Total_Qty']);
           const serverWmsDisplayQty = this.getVal(row, ['WMS_204_Display_Qty', 'WMS_Display_Qty']);
 
           const wmsStatus = serverWmsStatus || localStorage.getItem(`wave_${waveKey}_wms_status`) || '';
-          
           let rawWmsAllocatedQty = serverWmsAllocatedQty !== null && serverWmsAllocatedQty !== undefined ? serverWmsAllocatedQty : localStorage.getItem(`wave_${waveKey}_wms_allocated_qty`);
           const wmsAllocatedQty = rawWmsAllocatedQty !== null ? this.parseNumericQty(rawWmsAllocatedQty) : null;
-          
           let rawWmsTotalQty = serverWmsTotalQty !== null && serverWmsTotalQty !== undefined ? serverWmsTotalQty : localStorage.getItem(`wave_${waveKey}_wms_total_qty`);
           const wmsTotalQty = rawWmsTotalQty !== null ? this.parseNumericQty(rawWmsTotalQty) : null;
-          
           let rawWmsDisplayQty = serverWmsDisplayQty !== null && serverWmsDisplayQty !== undefined ? serverWmsDisplayQty : localStorage.getItem(`wave_${waveKey}_wms_display_qty`);
           const wmsDisplayQty = rawWmsDisplayQty !== null ? this.parseNumericQty(rawWmsDisplayQty) : null;
+
           let loadDateRaw = this.getVal(row, ['Planned_Load_Date', 'Date', 'Plan_Date']);
           let pickDateRaw = this.getVal(row, ['Planned_Pick_Date', 'PickDate', 'Pick_Date']);
           let loadTimeRaw = this.getVal(row, ['Planned_Load_Time', 'Time', 'Plan_Time']);
@@ -2848,8 +2829,8 @@ if (data.shifts) { this.settings.shifts = data.shifts; localStorage.setItem('dc_
             let status = this.normalizeStepStatus(rawDbStatus || 'pending');
 
             const localStatus = localStorage.getItem(`wave_${waveKey}_${def.key}_status`);
-const recentRevert = localStatus === 'reverted';
-const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
+            const recentRevert = localStatus === 'reverted';
+            const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
 
             let rawTimeString = null;
             if (def.key === 'allocate') rawTimeString = this.getVal(row, ['Time_Allocate', 'Allocate_Time']);
@@ -3201,12 +3182,9 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
         },
 
         calculateAnalytics(baseData) {
-          // 🟢 เพิ่มบรรทัดนี้เพื่อเก็บเวลาล่าสุดที่ Dashboard คำนวณข้อมูล
           this.dashboardLastUpdatedStr = new Date().toLocaleString('th-TH', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' น.';
-
           if (!baseData || baseData.length === 0) return;
           let s = { total: 0, dcTotal: 0, dcDly: 0, tpTotal: 0, tpDly: 0, pickTotal: 0, pickDly: 0, qcTotal: 0, qcDly: 0, loadTotal: 0, loadDly: 0, truckTotal: 0, truckDly: 0, dates: {} };
-          // ... โค้ดเดิม ...
           const checkShift = (d) => this.getShiftForDate(d);
           let tpMap = {};
           let vpMap = {};
@@ -3219,10 +3197,10 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
           for (let i = 1; i <= 13; i++) {
             dockUsage['Dock ' + String(i).padStart(2, '0')] = Array(24).fill(0);
           }
-          let hourlyAllocMap = Array(24).fill(0).map((_, i) => ({ 
-            hour: String(i).padStart(2, '0')+':00', dm02: 0, dp02: 0, other: 0 
+          let hourlyAllocMap = Array(24).fill(0).map((_, i) => ({
+            hour: String(i).padStart(2, '0') + ':00', dm02: 0, dp02: 0, other: 0
           }));
-          
+
           baseData.forEach((w) => {
             s.total++;
             const pDone = w.steps[2].status === 'done';
@@ -3507,7 +3485,7 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
                     localStorage.setItem(`wave_${key}_wms_ts`, String(Date.now()));
                   });
                   wmsRecordsToSync.push({ id: w.id, originalBookingNo: w.originalBookingNo || w.bookingNo || '', bookingNo: w.bookingNo || '', status: imported204.status, totalQ: imported204.totalQ, allocQ: imported204.allocQ, pickQ: imported204.pickQ, shipQ: imported204.shipQ, pieces: imported204.pieces });
-                  
+
                   if (this.getDisplayTotalPieces(w) === 0) {
                     let autoClosed = false;
                     const ts = Date.now();
@@ -3654,20 +3632,14 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
 
         saveSettings() {
           const settingsToSave = { beans: this.settings.beans, slas: this.settings.slas, penaltyRate: this.settings.penaltyRate, shifts: this.settings.shifts, maxLimits: this.settings.maxLimits };
-          
-          // 🟢 บังคับบันทึกทุกค่าลงความจำของ Browser (LocalStorage)
           localStorage.setItem('dc_settings_maxLimits', JSON.stringify(this.settings.maxLimits));
           localStorage.setItem('dc_settings_beans', JSON.stringify(this.settings.beans));
           localStorage.setItem('dc_settings_slas', JSON.stringify(this.settings.slas));
           localStorage.setItem('dc_settings_penalty', JSON.stringify(this.settings.penaltyRate));
           localStorage.setItem('dc_settings_shifts', JSON.stringify(this.settings.shifts));
-
-          // 🟢 สั่งให้หน้าต่างตั้งค่าปิดทันที และอัปเดตข้อมูลบนหน้าจอใหม่ 
-          this.settings.isOpen = false; 
+          this.settings.isOpen = false;
           this.refreshDataViews();
           Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', text: 'ระบบอัปเดตการตั้งค่าเรียบร้อยแล้ว', timer: 1500, showConfirmButton: false });
-
-          // 🟢 ส่งข้อมูลสำรองไปที่ Server แบบพื้นหลัง (ไม่ให้ Error มากวนการใช้งาน)
           fetch('/api/settings/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settingsToSave) }).catch(() => {});
         },
 
@@ -3707,7 +3679,7 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
         },
 
         isTruckAlert(group) { return ((group.targetDateTime.getTime() - this.now.getTime()) / 60000) <= 15; },
-        
+
         getDockAlert(group) {
           try {
             const nowMs = (this.now && this.now.getTime) ? this.now.getTime() : Date.now();
@@ -4015,7 +3987,6 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
         },
 
         confirmPrintLPN(wave) {
-          // ข้ามการเช็ค Scanner ไปเลย แล้วสั่งอัปเดตสถานะทันที
           this.handleActionClick(wave.rowKey, 'print');
         },
 
@@ -4275,67 +4246,55 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
         updateHourlyChart() {
           let hourlyMap = Array(24).fill(0).map((_, i) => ({ hour: String(i).padStart(2, '0') + ':00', dm02: 0, dp02: 0, other: 0, total: 0, pending: 0 }));
           let targetDate = this.hourlyFilter.date;
-          
+
           this.waves.forEach(w => {
-            // 1. ยอดเต็มคงที่ (สำหรับกราฟแท่ง ประวัติการจ่ายงานจะได้ไม่หายไป)
             let fullQty = w.wmsTotalQty || w.totalPieces || 0;
-            
-            // 🔥 2. หัวใจสำคัญ: ดึงยอดค้างล่าสุดจากไฟล์ 204 แบบเดียวกับ "แถบ Banner" 
-            let currentPendingQty = this.getDisplayTotalPieces(w) || 0; 
-            
+            let currentPendingQty = this.getDisplayTotalPieces(w) || 0;
             const allocStep = w.steps[0];
             const pickStep = w.steps[2];
-            
+
             if (allocStep && allocStep.status === 'done' && allocStep.actualDateObj) {
-              let actDate = allocStep.actualDateObj.toLocaleDateString('en-CA', {timeZone: 'Asia/Bangkok'});
-              
+              let actDate = allocStep.actualDateObj.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+
               if (actDate === targetDate) {
-                // กราฟแท่ง (Allocate) - เก็บประวัติยอดเต็มเสมอ
                 let hr = allocStep.actualDateObj.getHours();
                 let owner = w.ownerGroup || 'Other';
                 if (owner === 'DM02') hourlyMap[hr].dm02 += fullQty;
                 else if (owner === 'DP02') hourlyMap[hr].dp02 += fullQty;
                 else hourlyMap[hr].other += fullQty;
                 hourlyMap[hr].total += fullQty;
-                
-                // กราฟเส้น (Pending) - คำนวณยอดค้างลานที่อิงตามไฟล์ WMS 204 ล่าสุด
+
                 let allocTime = allocStep.actualDateObj.getTime();
                 let pickTime = Infinity;
-                
+
                 if (pickStep && pickStep.status === 'done' && pickStep.actualDateObj) {
                   pickTime = pickStep.actualDateObj.getTime();
                 } else if (currentPendingQty === 0) {
-                  // ถ้าไฟล์ 204 ล่าสุด Sync ว่าหยิบเสร็จแล้ว (ยอดลดเหลือ 0) 
-                  // ระบบจะจำลองว่าหยิบเสร็จแล้วทันที เพื่อตัดยอดออกจากกราฟเส้น
-                  pickTime = allocTime + 1000; 
+                  pickTime = allocTime + 1000;
                 }
 
                 for (let h = 0; h < 24; h++) {
                   let hourEnd = new Date(`${targetDate}T${String(h).padStart(2, '0')}:59:59+07:00`).getTime();
                   if (allocTime <= hourEnd && pickTime > hourEnd) {
-                    // บวกรวมด้วย currentPendingQty เพื่อให้ได้เลขตรงกับ Banner "กำลังทำ" 
                     hourlyMap[h].pending += currentPendingQty;
                   }
                 }
               }
             }
-          }); // สิ้นสุดบล็อก this.waves.forEach
+          });
 
-          // 🔥 เพิ่มโค้ดล้างค่าชั่วโมงในอนาคตตรงนี้
           let currentNowMs = this.now ? this.now.getTime() : Date.now();
           hourlyMap.forEach(hMap => {
             let hStart = new Date(`${targetDate}T${hMap.hour.split(':')[0]}:00:00+07:00`).getTime();
-            
-            // ถ้าชั่วโมงนั้นยังมาไม่ถึง ให้ตั้งค่ายอดค้างเป็น null เพื่อตัดกราฟเส้นทิ้ง
             if (hStart > currentNowMs) {
-              hMap.pending = null; 
+              hMap.pending = null;
             }
           });
 
           this.execAnalytics.hourlyAlloc = hourlyMap;
           this.renderHourlyChart();
         },
-        
+
         renderHourlyChart() {
           const canvas = document.getElementById('hourlyAllocChart');
           if (!canvas || canvas.offsetParent === null) return;
@@ -4355,26 +4314,22 @@ const localStatusFresh = this.isLocalStepFresh(waveKey, def.key);
           if (showDM02) datasets.push({ label: 'DM02', data: this.execAnalytics.hourlyAlloc.map(h => h.dm02), backgroundColor: '#3b82f6', borderRadius: 4, stack: 'Stack 0', order: 1 });
           if (showDP02) datasets.push({ label: 'DP02', data: this.execAnalytics.hourlyAlloc.map(h => h.dp02), backgroundColor: '#f59e0b', borderRadius: 4, stack: 'Stack 0', order: 1 });
           if (showOther) datasets.push({ label: 'Other', data: this.execAnalytics.hourlyAlloc.map(h => h.other), backgroundColor: '#94a3b8', borderRadius: 4, stack: 'Stack 0', order: 1 });
-          
-          // เพิ่ม stack: 'pendingLine' เพื่อแยกกลุ่ม
-datasets.push({ type: 'line', label: 'ยอดค้างลาน (Pending)', data: this.execAnalytics.hourlyAlloc.map(h => h.pending), borderColor: '#8b5cf6', backgroundColor: '#8b5cf6', borderWidth: 2, fill: false, tension: 0.3, pointRadius: 3, order: 0, stack: 'pendingLine' });
 
-// เพิ่ม stack: 'targetLine' เพื่อแยกกลุ่ม
-datasets.push({ type: 'line', label: 'Max Limit (Target)', data: Array(24).fill(targetVal), borderColor: '#ef4444', borderWidth: 2, borderDash: [5, 5], fill: false, pointRadius: 0, order: 0, stack: 'targetLine' });
-          // 🔥 จุดที่ปรับปรุง: ถ้ามีกราฟอยู่แล้ว ให้อัปเดตข้อมูลแทนการ destroy ทิ้ง
+          datasets.push({ type: 'line', label: 'ยอดค้างลาน (Pending)', data: this.execAnalytics.hourlyAlloc.map(h => h.pending), borderColor: '#8b5cf6', backgroundColor: '#8b5cf6', borderWidth: 2, fill: false, tension: 0.3, pointRadius: 3, order: 0, stack: 'pendingLine' });
+          datasets.push({ type: 'line', label: 'Max Limit (Target)', data: Array(24).fill(targetVal), borderColor: '#ef4444', borderWidth: 2, borderDash: [5, 5], fill: false, pointRadius: 0, order: 0, stack: 'targetLine' });
+
           if (this.hourlyAllocChartInstance) {
             this.hourlyAllocChartInstance.data.labels = this.execAnalytics.hourlyAlloc.map(h => h.hour);
             this.hourlyAllocChartInstance.data.datasets = datasets;
-            this.hourlyAllocChartInstance.update('none'); // อัปเดตแบบ 'none' ไม่ให้กระตุกเวลา Auto-Refresh
+            this.hourlyAllocChartInstance.update('none');
           } else {
-            // ถ้ายังไม่มีกราฟ (โหลดครั้งแรก) ถึงจะสร้างใหม่
             this.hourlyAllocChartInstance = new Chart(ctx, {
               type: 'bar',
               data: { labels: this.execAnalytics.hourlyAlloc.map(h => h.hour), datasets: datasets },
               options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                animation: false, // ปิดแอนิเมชันเริ่มต้นลดภาระเครื่อง
+                animation: false,
                 scales: {
                   x: { stacked: true, grid: { display: false }, ticks: { font: { family: 'Kanit', size: 10 } } },
                   y: { stacked: true, ticks: { font: { family: 'Kanit', size: 10 } } }
