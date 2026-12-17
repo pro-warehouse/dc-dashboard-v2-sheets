@@ -3,6 +3,7 @@ const cors = require('cors');
 const { google } = require('googleapis');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -36,6 +37,25 @@ class AsyncLock {
   }
 }
 const sheetLock = new AsyncLock();
+
+// 🩹 FIX: กันเซิร์ฟเวอร์ล่มเงียบ ๆ จาก Promise ที่ไม่มีใคร catch
+process.on('unhandledRejection', (err) => {
+  console.error('❌ Unhandled rejection:', err && err.message ? err.message : err);
+});
+
+// 🩹 FIX: สร้าง index Wave -> แถว ครั้งเดียว แทนการวนทุกแถวซ้ำต่อทุกรายการ (O(n×m) กิน CPU/RAM มาก)
+function buildRowIndexByWave(rows, waveColIdx = 0) {
+  const map = new Map();
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || !row[waveColIdx]) continue;
+    const wId = standardizeWaveId(row[waveColIdx]);
+    let list = map.get(wId);
+    if (!list) { list = []; map.set(wId, list); }
+    list.push(i);
+  }
+  return map;
+}
 
 // ==========================================
 // ⚙️ การตั้งค่า Google Sheets
@@ -405,45 +425,121 @@ async function fetchWaveDataFromSheets() {
 }
 
 // Cache ลดคอขวด 
-let waveDataCache = null;
+let waveDataCache = null;      // เก็บเป็น JSON string สำเร็จรูป ไม่ต้อง stringify ใหม่ทุก request
+let waveDataGzip = null;       // 🟢 ฉบับบีบอัด gzip (ลดปริมาณข้อมูลออก ~80-90% ให้อยู่ในโควต้า bandwidth ฟรี)
 let waveDataLastFetch = 0;
-const CACHE_TTL = 10000; 
+const CACHE_TTL = 10000;
+// 🩹 FIX: ทุกครั้งที่มีการเขียนข้อมูล version จะเพิ่มขึ้น -> ผลอ่านที่เริ่มก่อนการเขียนจะไม่ถูกเก็บเป็นแคช
+// (เดิม: อ่านค้างอยู่ + มีคนกดอัปเดตสถานะ -> ผลอ่านเก่ามาทับแคช -> หน้าเว็บ "เด้งกลับ" สถานะเดิม)
+let waveCacheVersion = 0;
+let waveLiveInflight = null;   // 🩹 FIX: หลายเครื่องขอพร้อมกัน ใช้การดึงชุดเดียวกัน ไม่ดึงทั้งชีตซ้ำหลายก้อนพร้อมกัน
+function invalidateWaveCache() {
+  waveCacheVersion++;
+  waveDataCache = null;
+  waveDataGzip = null;
+}
+
+function sendLiveJson(req, res, json, gz) {
+  res.set('Cache-Control', 'no-store');
+  res.set('Vary', 'Accept-Encoding');
+  if (gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    res.status(200);
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('Content-Encoding', 'gzip');
+    // ส่งแบบ chunked (ไม่ใส่ Content-Length) เพื่อให้แถบโหลดหน้าเว็บไม่เกิน 100%
+    res.write(gz);
+    return res.end();
+  }
+  res.type('application/json').send(json);
+}
+
+// 🩹 FIX: รวบการคำนวณ Hourly_Allocation / Dashboard_Summary ไว้ทำครั้งเดียวหลังมีการอัปเดต
+// (เดิมทำทันทีทุก request ทำให้ดึงทั้งชีตซ้ำ ๆ ทุก 20 วิ จน heap เต็มและเซิร์ฟเวอร์รีสตาร์ท)
+const DASHBOARD_REFRESH_DELAY = 60 * 1000;
+let dashboardRefreshTimer = null;
+let dashboardRefreshPending = { hourly: false, summary: false };
+function scheduleDashboardRefresh({ hourly = false, summary = false } = {}) {
+  dashboardRefreshPending.hourly = dashboardRefreshPending.hourly || hourly;
+  dashboardRefreshPending.summary = dashboardRefreshPending.summary || summary;
+  if (dashboardRefreshTimer) return;
+  dashboardRefreshTimer = setTimeout(async () => {
+    dashboardRefreshTimer = null;
+    const todo = dashboardRefreshPending;
+    dashboardRefreshPending = { hourly: false, summary: false };
+    if (!isSheetsDbConfigured || (!todo.hourly && !todo.summary)) return;
+    await sheetLock.acquire();
+    try {
+      let waves = await fetchWaveDataFromSheets();
+      if (todo.summary) await updateDashboardSummary(waves);
+      if (todo.hourly) await updateHourlyAllocation(waves);
+      waves = null;
+    } catch (err) {
+      console.error('❌ รีเฟรช Dashboard ขัดข้อง:', err.message);
+    } finally {
+      sheetLock.release();
+    }
+  }, DASHBOARD_REFRESH_DELAY);
+}
+
+async function buildLiveWaveJson() {
+  const startVersion = waveCacheVersion;
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId: DB_SPREADSHEET_ID,
+    range: 'Wave_Monitoring!A:AT',
+  });
+  const rows = response.data.values || [];
+  if (rows.length === 0) return { json: '[]', gz: null };
+  const headers = rows[0];
+  const pickIdx = headers.indexOf('Planned_Pick_Date');
+  const loadIdx = headers.indexOf('Planned_Load_Date');
+
+  // 🟢 กรองส่งเฉพาะข้อมูล 7 วันล่าสุด (กรองก่อนแปลงเป็น object เพื่อประหยัดหน่วยความจำ)
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - 7);
+  cutoffDate.setHours(0, 0, 0, 0);
+
+  const result = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const dStr = (pickIdx > -1 && row[pickIdx]) || (loadIdx > -1 && row[loadIdx]);
+    if (dStr) {
+      const d = new Date(dStr);
+      if (!isNaN(d.getTime()) && d < cutoffDate) continue;
+    }
+    const obj = { _rowIndex: i + 1 };
+    for (let c = 0; c < headers.length; c++) {
+      obj[headers[c]] = (row[c] !== undefined && row[c] !== '') ? row[c] : null;
+    }
+    if (obj.Wave_Number) obj.Wave_Number = standardizeWaveId(obj.Wave_Number);
+    if (obj.Total_Qty) obj.Total_Qty = parseNumericQty(obj.Total_Qty);
+    obj.Allocation_Owner_Group = obj.Owner_Code || 'Other';
+    result.push(obj);
+  }
+  const json = JSON.stringify(result);
+  const gz = zlib.gzipSync(json, { level: 6 });
+  if (startVersion === waveCacheVersion) {
+    waveDataCache = json;
+    waveDataGzip = gz;
+    waveDataLastFetch = Date.now();
+  }
+  return { json, gz };
+}
 
 app.get('/api/waves/live', async (req, res) => {
   try {
     if (!isSheetsDbConfigured) return res.json([]);
     const now = Date.now();
     if (waveDataCache && (now - waveDataLastFetch < CACHE_TTL)) {
-      return res.json(waveDataCache);
+      return sendLiveJson(req, res, waveDataCache, waveDataGzip);
     }
 
-    let resultData = await fetchWaveDataFromSheets();
-
-    // 🟢 กรองส่งเฉพาะข้อมูล 7 วันล่าสุด ลดขนาดข้อมูลที่ยิงทุก 15 วิ
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - 7);
-    cutoffDate.setHours(0, 0, 0, 0);
-
-    resultData = resultData
-      .filter((row) => {
-        const dStr = row.Planned_Pick_Date || row.Planned_Load_Date;
-        if (!dStr) return true;
-        const d = new Date(dStr);
-        return isNaN(d.getTime()) || d >= cutoffDate;
-      })
-      .map((row) => {
-        let cleanRow = { ...row };
-        if (cleanRow.Wave_Number) cleanRow.Wave_Number = standardizeWaveId(cleanRow.Wave_Number);
-        if (cleanRow.Total_Qty) cleanRow.Total_Qty = parseNumericQty(cleanRow.Total_Qty);
-        cleanRow.Allocation_Owner_Group = cleanRow.Owner_Code || 'Other';
-        return cleanRow;
-      });
-
-    waveDataCache = resultData;
-    waveDataLastFetch = now;
-    res.json(resultData);
+    if (!waveLiveInflight) {
+      waveLiveInflight = buildLiveWaveJson().finally(() => { waveLiveInflight = null; });
+    }
+    const { json, gz } = await waveLiveInflight;
+    sendLiveJson(req, res, json, gz);
   } catch (err) {
-    if (waveDataCache) return res.json(waveDataCache);
+    if (waveDataCache) return sendLiveJson(req, res, waveDataCache, waveDataGzip);
     res.status(500).json([]);
   }
 });
@@ -478,17 +574,16 @@ app.post('/api/waves/update-status', async (req, res) => {
       return letter;
     };
 
-    let triggerAllocationUpdate = false; 
+    let triggerAllocationUpdate = false;
+    const rowsByWave = buildRowIndexByWave(rows, 0);
 
     payload.forEach((waveUpdate) => {
       const targetWaveId = standardizeWaveId(waveUpdate.id);
       const targetBooking = (waveUpdate.originalBookingNo || '').trim().toLowerCase();
-      
-      rows.forEach((row, index) => {
-        if (!row || !row[0]) return;
-        const currentWaveId = standardizeWaveId(row[0]);
-        
-        if (currentWaveId === targetWaveId) {
+
+      (rowsByWave.get(targetWaveId) || []).forEach((index) => {
+        const row = rows[index];
+        {
           let isBookingMatch = true;
           if (targetBooking && targetBooking !== '-' && bookingColIdx > -1) {
             const rowBooking = (row[bookingColIdx] || '').trim().toLowerCase();
@@ -617,8 +712,8 @@ app.post('/api/waves/update-status', async (req, res) => {
         },
       });
 
-      // 🟢 ดึงข้อมูลใหม่ล่าสุดมาคำนวณและบันทึกชีต Hourly ทันที!
-      waveDataCache = null; 
+      invalidateWaveCache();
+      if (triggerAllocationUpdate) scheduleDashboardRefresh({ hourly: true });
     }
 
     res.json({ success: true });
@@ -678,6 +773,8 @@ app.post('/api/verify-employee', async (req, res) => {
 });
 
 app.get('/api/version', (req, res) => res.json({ version: '1.3.1' }));
+// 🟢 endpoint เบา ๆ สำหรับปลุกเซิร์ฟเวอร์ (ไม่แตะ Google Sheets)
+app.get('/api/ping', (req, res) => res.type('text/plain').send('ok'));
 app.get('/api/settings', (req, res) => res.json(defaultSettings));
 
 app.post('/api/settings/save', async (req, res) => {
@@ -813,10 +910,8 @@ app.post('/api/waves/bulk-insert', async (req, res) => {
         });
       }
 
-      const updatedWaves = await fetchWaveDataFromSheets();
-      await updateDashboardSummary(updatedWaves);
-      await updateHourlyAllocation(updatedWaves);
-      waveDataCache = null; 
+      scheduleDashboardRefresh({ hourly: true, summary: true });
+      invalidateWaveCache();
     }
 
     return res.json({ success: true, plannedWavesUpdated: sheetData.length, message: `นำเข้าสำเร็จ` });
@@ -878,14 +973,12 @@ app.post('/api/wms-204/bulk', async (req, res) => {
     const totalIdx = getHeaderIdx(['WMS_204_Total_Qty', 'WMS_Total_Qty', 'Total_Qty']);
     const displayIdx = getHeaderIdx(['WMS_204_Display_Qty', 'WMS_Display_Qty']);
 
+    const rowsByWave = buildRowIndexByWave(rows, 0);
     records.forEach((rec) => {
       const targetWaveId = standardizeWaveId(rec.id);
-      
-      rows.forEach((row, index) => {
-        if (!row || !row[0]) return;
-        const currentWaveId = standardizeWaveId(row[0]);
-        
-        if (currentWaveId === targetWaveId) {
+
+      (rowsByWave.get(targetWaveId) || []).forEach((index) => {
+        {
           const rowIndex = index + 1;
           if (rowIndex > 1) {
             if (statusIdx > -1) updateData.push({ range: `Wave_Monitoring!${getColLetter(statusIdx)}${rowIndex}`, values: [[rec.status || '']] });
@@ -906,10 +999,9 @@ app.post('/api/wms-204/bulk', async (req, res) => {
         },
       });
       
-      const updatedWaves = await fetchWaveDataFromSheets();
-      await updateHourlyAllocation(updatedWaves);
-
-      waveDataCache = null; 
+      // 🩹 FIX: ไม่ดึงทั้งชีตใหม่ทุกครั้งที่มีการอัปเดต 204 (สาเหตุหลักที่ RAM เต็ม) -> รวบไปทำทีเดียวภายหลัง
+      scheduleDashboardRefresh({ hourly: true });
+      invalidateWaveCache();
     }
 
     return res.json({ success: true, message: 'บันทึกข้อมูล 204 ลง Google Sheets สำเร็จ' });
@@ -970,7 +1062,7 @@ app.post('/api/waves/delete-id', async (req, res) => {
        await writeSheet('Wave_Monitoring', dbWaves, WAVES_HEADERS);
        await updateDashboardSummary(dbWaves);
        await updateHourlyAllocation(dbWaves); 
-       waveDataCache = null;
+       invalidateWaveCache();
     }
     res.json({ success: true });
   } catch (err) { 
@@ -993,7 +1085,7 @@ app.post('/api/waves/delete', async (req, res) => {
        await writeSheet('Wave_Monitoring', dbWaves, WAVES_HEADERS);
        await updateDashboardSummary(dbWaves);
        await updateHourlyAllocation(dbWaves); 
-       waveDataCache = null;
+       invalidateWaveCache();
     }
     res.json({ success: true });
   } catch (err) { 
@@ -1204,7 +1296,7 @@ async function syncTmsStatusFromSheet() {
         });
       }
 
-      waveDataCache = null;
+      invalidateWaveCache();
       console.log(`✅ ซิงค์ TMS สำเร็จ อัปเดตสถานะอัตโนมัติ ${updatedWavesSet.size} Waves (บันทึก Log ${logRows.length} รายการ)`);
     }
 
@@ -1265,7 +1357,7 @@ app.get('/api/clear-tms-load', async (req, res) => {
         spreadsheetId: DB_SPREADSHEET_ID,
         requestBody: { valueInputOption: 'USER_ENTERED', data: updateData },
       });
-      waveDataCache = null;
+      invalidateWaveCache();
     }
 
     res.json({ success: true, message: `ล้างสถานะโหลดของ TMS (Auto) เรียบร้อยแล้ว ${clearedRows} แถว`, clearedRows });
@@ -1303,7 +1395,6 @@ setInterval(async () => {
       const currentWaves = await fetchWaveDataFromSheets();
       await updateDashboardSummary(currentWaves);
       await updateHourlyAllocation(currentWaves);
-      waveDataCache = null; // เคลียร์แคชให้ดึงใหม่
       console.log('✅ อัปเดต Dashboard เสร็จสิ้น');
     }
   } catch (err) {
@@ -1335,6 +1426,21 @@ app.get('/api/clear-bot-trash', async (req, res) => {
 app.listen(port, () =>
   console.log(`🚀 V2 Server is running on port ${port}`)
 );
+
+// ==========================================
+// ⏰ กันเว็บหลับ (Render Free จะหลับเมื่อไม่มีคนเข้า 15 นาที -> ซิงค์ TMS / Dashboard หยุดทำงาน)
+// ปิงตัวเองทุก 10 นาที: เปิด 24 ชม. ทั้งเดือน ≈ 744 ชม. < โควต้าฟรี 750 ชม.
+// ⚠️ ใช้ได้เมื่อมีเว็บ Free แค่ 1 ตัวในบัญชีเท่านั้น (ถ้ามีหลายตัวชั่วโมงจะใช้ร่วมกันและหมดก่อนสิ้นเดือน)
+// ปิดได้โดยตั้ง Environment Variable: KEEP_AWAKE=false
+// ==========================================
+const SELF_URL = process.env.RENDER_EXTERNAL_URL; // Render ใส่ค่านี้ให้อัตโนมัติ
+if (SELF_URL && process.env.KEEP_AWAKE !== 'false' && typeof fetch === 'function') {
+  setInterval(() => {
+    fetch(`${SELF_URL}/api/ping`, { signal: AbortSignal.timeout(20000) })
+      .catch((err) => console.warn('⚠️ ปิงกันเว็บหลับไม่สำเร็จ:', err.message));
+  }, 10 * 60 * 1000);
+  console.log(`⏰ เปิดระบบกันเว็บหลับ: ปิง ${SELF_URL}/api/ping ทุก 10 นาที`);
+}
 
 // ==========================================
 // 🧹 ฟังก์ชัน Backup แยกข้อมูลตามวันที่ (เวอร์ชั่นแก้เว็บค้าง + มีเซฟตี้)
@@ -1376,7 +1482,6 @@ async function backupAndCleanOldWaves() {
   cutoffDate.setDate(cutoffDate.getDate() - 7);
   cutoffDate.setHours(0, 0, 0, 0);
   
-  const keepRows = [headers];
   const backupGroups = {}; 
 
   // จัดกลุ่มข้อมูล
@@ -1391,10 +1496,9 @@ async function backupAndCleanOldWaves() {
        const dKey = rowDate.toISOString().split('T')[0]; 
        if (!backupGroups[dKey]) backupGroups[dKey] = [headers];
        backupGroups[dKey].push(row);
-    } else {
-      keepRows.push(row);
     }
   }
+  rows = null; // คืนหน่วยความจำระหว่างรออัปโหลด Backup
 
   const datesToBackup = Object.keys(backupGroups);
   if (datesToBackup.length > 0) {
@@ -1430,19 +1534,40 @@ async function backupAndCleanOldWaves() {
     if (allUploadsSuccess === true) {
       await sheetLock.acquire();
       try {
-        await sheets.spreadsheets.values.clear({
+        // 🩹 FIX: อ่านข้อมูลใหม่อีกรอบภายใต้ lock ก่อนเขียนทับ
+        // (เดิมใช้ข้อมูลที่อ่านไว้ก่อนอัปโหลด Backup -> สถานะที่มีคนกดระหว่างนั้นถูกเขียนทับหาย "เด้งกลับ")
+        const freshRes = await sheets.spreadsheets.values.get({
           spreadsheetId: DB_SPREADSHEET_ID,
-          range: 'Wave_Monitoring!A1:ZZ',
+          range: 'Wave_Monitoring!A:AT',
         });
+        const freshRows = freshRes.data.values || [];
+        const freshKeep = [headers];
+        for (let i = 1; i < freshRows.length; i++) {
+          const row = freshRows[i];
+          const dStr = row[pickDateIdx];
+          const rd = dStr ? new Date(dStr) : null;
+          if (rd && !isNaN(rd.getTime()) && rd < cutoffDate) continue;
+          // เติมช่องว่างให้ครบทุกคอลัมน์ เพื่อเขียนทับข้อมูลเก่าในแถวนั้นได้หมด
+          const padded = row.slice();
+          while (padded.length < headers.length) padded.push('');
+          freshKeep.push(padded);
+        }
+        // เขียนข้อมูลที่เก็บไว้ก่อน แล้วค่อยล้างแถวที่เหลือด้านล่าง (ไม่ล้างทั้งชีตก่อน กันข้อมูลหายถ้าเขียนไม่สำเร็จ)
         await sheets.spreadsheets.values.update({
           spreadsheetId: DB_SPREADSHEET_ID,
           range: 'Wave_Monitoring!A1',
           valueInputOption: 'USER_ENTERED',
-          requestBody: { values: keepRows },
+          requestBody: { values: freshKeep },
         });
+        if (freshRows.length > freshKeep.length) {
+          await sheets.spreadsheets.values.clear({
+            spreadsheetId: DB_SPREADSHEET_ID,
+            range: `Wave_Monitoring!A${freshKeep.length + 1}:ZZ`,
+          });
+        }
 
         console.log('✅ เคลียร์ข้อมูลเก่าใน Wave_Monitoring เรียบร้อย');
-        waveDataCache = null; 
+        invalidateWaveCache();
       } catch (clearErr) {
         console.error('❌ เคลียร์ข้อมูลเก่าไม่สำเร็จ:', clearErr.message);
       } finally {
